@@ -1,0 +1,16 @@
+# Asymmetric DP-SGD config — PLACEHOLDER, filled in Phase 5.
+# Locked decision: formal (epsilon, delta)-DP via Opacus on the BACKBONE only;
+# LoRA adapters get empirical memorization auditing instead of formal DP
+# (rank is too low / updates too small for standard DP-SGD accounting to be
+# meaningful there — audited empirically instead).
+dp_sgd:
+  status: TODO_PHASE_5
+  backbone:
+    mechanism: opacus_dp_sgd
+    target_epsilon: null      # swept for the Dice-vs-epsilon curve
+    target_delta: null
+    max_grad_norm: null
+    noise_multiplier: null    # derived from epsilon/delta/steps via Opacus accountant
+  lora:
+    mechanism: empirical_memorization_audit
+    formal_dp: false

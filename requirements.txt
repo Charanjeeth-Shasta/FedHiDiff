@@ -1,0 +1,127 @@
+# FedHiDiff — Phase 0 dependency pins
+# Target: Kaggle P100 (16GB VRAM), CUDA 12.x runtime pre-installed by Kaggle.
+#
+# Install (2 commands total):
+#   pip install -r requirements.txt --no-deps
+#   pip install "git+https://github.com/AIM-Harvard/pyradiomics.git@v3.1.0" --no-build-isolation --no-deps
+#
+# Why two commands and not one: pip prepares metadata for — and, under --no-build-isolation, actually BUILDS — every package in a requirements.txt
+# before it installs ANY of them. pyradiomics has no Python 3.12 wheel, so its build needs numpy/cython/setuptools already present in the environment — but
+# nothing from this same file is installed yet when that build step runs, so "install prereqs, then build against them" cannot happen inside one command.
+# This was verified directly (empty venv, same pip version Kaggle uses), not assumed. Everything else below — including pyradiomics' own build + runtime
+# prerequisites — installs cleanly in the single pass above, so the second line really is the only unavoidable extra step, down from the three separate
+# multi-line command blocks this used to take.
+#
+# torch/torchvision: NOT pinned here — Kaggle's base image ships a CUDA-linked build already. Reinstalling via pip (even with a CUDA index URL) risks
+# "libcublas.so.* not found" under --no-deps. If torch shows CPU-only, fix via Notebook Settings -> Accelerator -> GPU P100, not a pip reinstall.
+#
+# --no-deps means pip installs ONLY what's listed below — nothing pulled in transitively. So every line here is explicit and pinned, including packages
+# you never import directly, because skipping one means either a silent ModuleNotFoundError later, or (numpy specifically) Kaggle's own preinstalled
+# stack quietly pulling it back to 2.x, which breaks Opacus. The old "re-assert numpy<2.0 --force-reinstall" step is gone: numpy is now only ever
+# touched once, in this one --no-deps pass, so nothing after it can bump it.
+
+torchmetrics==1.4.0.post0
+lightning-utilities==0.11.6
+packaging==24.1
+
+# --- diffusion / LDM backbone (Phase 2) ---
+diffusers==0.29.2
+accelerate==0.33.0
+huggingface-hub==0.24.6
+safetensors==0.4.4
+filelock==3.15.4
+fsspec==2024.6.1
+importlib-metadata==8.2.0
+zipp==3.19.2
+regex==2024.7.24
+requests==2.32.3
+certifi==2024.7.4
+charset-normalizer==3.3.2
+idna==3.7
+urllib3==2.2.2
+psutil==6.0.0
+
+# --- LoRA adapters (Phase 3) ---
+peft==0.11.1
+transformers==4.43.3
+tokenizers==0.19.1
+
+# --- federated learning (Phase 4) — hand-rolled, no framework dependency ---
+
+# --- differential privacy (Phase 5) ---
+opacus==1.5.2   # requires numpy<2.0 — see numpy pin below
+opt-einsum==3.3.0
+
+# --- CRS gating: KID + radiomics + morphology (Phase 6) ---
+scikit-image==0.24.0
+scipy==1.13.1
+imageio==2.34.2
+lazy-loader==0.4
+networkx==3.3
+tifffile==2024.7.24
+
+# pyradiomics installs separately (see header) — its own PyPI/git metadata
+# misreports its version (harmless/cosmetic: radiomics.__version__ still
+# resolves correctly at runtime — confirmed as 3.1.0a2.post8+g6a761c4, same
+# as before). These lines are its build + runtime prerequisites, staged here
+# so the follow-up install is a single command instead of its own dance:
+versioneer==0.29
+cython==3.0.10
+setuptools==70.3.0
+PyWavelets==1.6.0
+pykwalify==1.8.0
+docopt==0.6.2
+ruamel.yaml==0.18.6
+ruamel.yaml.clib==0.2.8
+six==1.16.0
+
+# --- medical image I/O (Phase 1, BraTS/Synapse) ---
+nibabel==5.2.1
+SimpleITK==2.3.1
+
+# --- 2D image I/O + augmentation (Phase 1, DRIVE/CHASE_DB1/Kvasir/CVC) ---
+Pillow==10.4.0
+albucore==0.0.16
+qudida==0.0.4
+albumentations==1.4.11
+eval-type-backport==0.2.0
+pydantic==2.8.2
+pydantic-core==2.20.1
+annotated-types==0.7.0
+typing-inspection==0.4.0
+typing-extensions==4.12.2
+opencv-python-headless==4.10.0.84
+
+# --- data / metrics / stats (Phase 8 evaluation) ---
+numpy==1.26.4
+pandas==2.2.2
+python-dateutil==2.9.0.post0
+pytz==2024.1
+tzdata==2024.1
+scikit-learn==1.5.1
+joblib==1.4.2
+threadpoolctl==3.5.0
+statsmodels==0.14.2   # Wilcoxon signed-rank + Holm correction
+patsy==0.5.6
+
+# --- config, logging, utils ---
+pyyaml==6.0.1
+tqdm==4.66.4
+tensorboard==2.17.0
+absl-py==2.1.0
+grpcio==1.65.4
+markdown==3.6
+protobuf==4.25.4
+tensorboard-data-server==0.7.2
+werkzeug==3.0.3
+markupsafe==2.1.5
+matplotlib==3.9.1
+contourpy==1.2.1
+cycler==0.12.1
+fonttools==4.53.1
+kiwisolver==1.4.5
+pyparsing==3.1.2
+seaborn==0.13.2
+
+# --- reproducibility ---
+# torch, numpy, python `random` all seeded via src/utils/seed.py — no extra package needed

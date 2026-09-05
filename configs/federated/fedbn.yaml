@@ -1,0 +1,9 @@
+# FedBN aggregation config — PLACEHOLDER, filled in Phase 4.
+# Locked decision: FedBN is the headline strategy, not FedAvg.
+# Core idea: BatchNorm layers stay local per-client (never averaged);
+# everything else aggregates normally each round.
+fedbn:
+  status: TODO_PHASE_4
+  rounds: null
+  local_epochs_per_round: null
+  keep_local: [batchnorm]     # layer types excluded from aggregation

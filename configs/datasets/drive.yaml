@@ -1,0 +1,83 @@
+# DRIVE — Digital Retinal Images for Vessel Extraction
+# Modality: RGB fundus photography | Task: binary retinal vessel segmentation
+# Reference loader lineage: HiDiff repo (DRIVE/CHASE_DB1/Kvasir-SEG/CVC-ClinicDB
+# loaders are reusable with light adaptation — see src/data/drive_dataset.py)
+
+dataset:
+  name: drive
+  modality: fundus_rgb
+  task: binary_segmentation
+  target_structure: retinal_vessels
+
+  # Kaggle dataset attach point. Update `slug` to whatever mirror you attach
+  # (several exist on Kaggle — search "DRIVE retina vessel"). Original source:
+  # https://drive.grand-challenge.org/
+  source:
+    kaggle_slug: null          # e.g. "andrewmvd/drive-digital-retinal-images-for-vessel-extraction"
+    root: /kaggle/input/drive-dataset   # override to match attached dataset folder name
+
+  # Expected on-disk structure (standard DRIVE release layout):
+  # <root>/
+  #   training/
+  #     images/        21_training.tif ... 40_training.tif   (20 images)
+  #     1st_manual/    21_manual1.gif  ... 40_manual1.gif     (20 masks, vessel GT)
+  #     mask/          21_training_mask.gif ... (20 FOV masks)
+  #   test/
+  #     images/        01_test.tif ... 20_test.tif            (20 images)
+  #     1st_manual/    NOT publicly released by DRIVE organizers, even from the
+  #                     official source — see dataset.counts note below
+  #     mask/          01_test_mask.gif ... (20 FOV masks)
+  structure:
+    train_images_dir: training/images
+    train_labels_dir: training/1st_manual
+    train_fov_mask_dir: training/mask
+    test_images_dir: test/images
+    test_labels_dir: test/1st_manual
+    test_fov_mask_dir: test/mask
+    image_ext: [".tif", ".tiff"]
+    label_ext: [".gif"]
+    fov_mask_ext: [".gif"]
+
+  counts:
+    n_train_official: 20
+    n_test_official: 20
+    # Official DRIVE ground-truth masks for the test split were never publicly
+    # released by the challenge organizers (drive.grand-challenge.org) — only
+    # training masks are distributed. Test-set scoring was originally meant to
+    # go through their submission server, not local evaluation. This holds even
+    # for direct official-source downloads, not just Kaggle mirrors — confirmed
+    # against Charan's own official-source download.
+    # Practical implication: official test(20) is usable as held-out inference-only
+    # data (no local Dice score possible), NOT as a second labeled evaluation set.
+    local_split:
+      train: 16
+      val: 4
+      val_strategy: random_seeded   # uses reproducibility.default_seed from base.yaml
+
+  image_properties:
+    native_resolution: [584, 565]   # (H, W), varies slightly across a few images — verify in Phase 1
+    channels: 3
+    bit_depth: 8
+    label_channels: 1
+    label_values: [0, 1]            # binary vessel mask after thresholding the GIF
+
+  preprocessing:
+    resize_to: [512, 512]           # square for LDM/UNet compatibility, keep divisible by 16
+    apply_fov_mask: true            # zero out background outside field-of-view circle
+    normalize: imagenet             # mean/std normalize with ImageNet stats (pretrained backbone)
+    clahe: true                     # standard DRIVE preprocessing — contrast-limited adaptive hist eq on green channel
+
+  augmentation:
+    # Only used for LoRA fine-tuning phase, not for building the fixed val/test split
+    train_time:
+      horizontal_flip: 0.5
+      vertical_flip: 0.5
+      rotate90: 0.5
+      elastic_transform: 0.2
+      brightness_contrast: 0.3
+
+  federated:
+    # This dataset is split across a subset of the ~19 simulated clients per
+    # configs/clients/client_map.yaml. DRIVE's 16 local-train images are small
+    # enough to sit on very few clients — exact client count fixed there, not here.
+    client_group: fundus_vessel

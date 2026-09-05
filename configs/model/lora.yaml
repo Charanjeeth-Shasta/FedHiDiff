@@ -1,0 +1,7 @@
+# Per-client LoRA adapter config — PLACEHOLDER, filled in Phase 3.
+lora:
+  status: TODO_PHASE_3
+  rank: null
+  alpha: null
+  target_modules: null       # which backbone layers get adapters
+  per_client: true           # one adapter set per simulated client

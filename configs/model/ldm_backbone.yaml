@@ -1,0 +1,8 @@
+# Central LDM backbone config — PLACEHOLDER, filled in Phase 2.
+# Locked decision: central LDM pretraining, per-client LoRA fine-tuning on top.
+backbone:
+  status: TODO_PHASE_2
+  architecture: null        # e.g. UNet2DConditionModel from diffusers, or HiDiff-style hybrid block
+  pretrained_on: null       # which dataset(s) / mix drives central pretraining
+  latent_channels: null
+  diffusion_steps: null

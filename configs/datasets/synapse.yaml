@@ -1,0 +1,16 @@
+# Synapse — CT, multi-organ abdominal segmentation
+# STUB — written from scratch in Phase 1, NOT reused from HiDiff repo loaders.
+# Requires axial-only 3D->2D slicing pipeline (locked decision).
+dataset:
+  name: synapse
+  modality: ct
+  task: multiclass_segmentation
+  target_structure: multi_organ_abdominal
+  source:
+    root: /kaggle/input/synapse-multiorgan
+  slicing:
+    strategy: axial_only
+    status: TODO_PHASE_1
+  status: TODO_PHASE_1
+  federated:
+    client_group: ct_abdominal

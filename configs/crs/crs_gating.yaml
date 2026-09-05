@@ -1,0 +1,17 @@
+# CRS (Cross-client Reliability/Sample?) gating config — PLACEHOLDER, filled Phase 6.
+# Locked decision: three-signal gate —
+#   1. KID (Kernel Inception Distance) in a medical-pretrained feature space
+#   2. PyRadiomics radiomic feature distance
+#   3. scikit-image morphological plausibility checks
+crs_gating:
+  status: TODO_PHASE_6
+  kid:
+    feature_extractor: null   # medical-pretrained encoder, not ImageNet-Inception
+    threshold: null
+  radiomics_distance:
+    feature_classes: null     # pyradiomics feature classes to use
+    threshold: null
+  morphological_checks:
+    checks: null               # e.g. connectivity, area bounds, hole ratio
+    threshold: null
+  gate_logic: all_must_pass    # proposal — confirm AND vs weighted-vote in Phase 6

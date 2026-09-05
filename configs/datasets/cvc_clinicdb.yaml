@@ -1,0 +1,13 @@
+# CVC-ClinicDB — RGB endoscopy, polyp segmentation
+# STUB — full loader + preprocessing spec deferred to Phase 1.
+dataset:
+  name: cvc_clinicdb
+  modality: endoscopy_rgb
+  task: binary_segmentation
+  target_structure: polyp
+  source:
+    kaggle_slug: null
+    root: /kaggle/input/cvc-clinicdb
+  status: TODO_PHASE_1
+  federated:
+    client_group: endoscopy_polyp

@@ -1,0 +1,46 @@
+# Global config — imported and overridden by every other config.
+# Every dataset/model/federated config references paths and seeds from here
+# so there is exactly one place that defines "where things live."
+
+project:
+  name: FedHiDiff
+  phase: 0
+  description: >
+    Federated hierarchical diffusion for privacy-preserving, multi-modal
+    medical image segmentation. Central LDM pretraining + per-client LoRA,
+    FedBN aggregation, asymmetric DP-SGD.
+
+paths:
+  # Kaggle-native layout. Override root_input / root_working if running
+  # locally instead of on Kaggle.
+  root_input: /kaggle/input          # read-only, one subfolder per attached dataset
+  root_working: /kaggle/working       # writable scratch, wiped between sessions
+  repo_root: /kaggle/working/FedHiDiff
+  outputs: /kaggle/working/FedHiDiff/outputs
+  checkpoints: /kaggle/working/FedHiDiff/outputs/checkpoints
+  logs: /kaggle/working/FedHiDiff/outputs/logs
+  figures: /kaggle/working/FedHiDiff/outputs/figures
+
+hardware:
+  device: cuda
+  gpu: P100
+  vram_gb: 16
+  mixed_precision: true       # torch.cuda.amp — P100 has no tensor cores for bf16,
+                               # use fp16 autocast, not bf16
+  num_workers: 2               # Kaggle CPU quota is limited; keep dataloader workers low
+  pin_memory: true
+
+reproducibility:
+  # n=10 seeds, derived from the hard floor of n=9 required for Wilcoxon
+  # signed-rank + Holm correction validity (Phase 8 evaluation).
+  seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  default_seed: 0
+  deterministic_cudnn: false   # true is slower; only flip on for final result runs
+
+logging:
+  level: INFO
+  log_to_file: true
+  tensorboard: true
+  log_every_n_steps: 50
+
+active_dataset: drive          # Phase 0/1 target; switched per-phase as loaders come online

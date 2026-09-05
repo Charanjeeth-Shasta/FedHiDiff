@@ -1,0 +1,18 @@
+# BraTS 2024 GLI — MRI, brain tumor segmentation (nested WT/TC/ET regions)
+# STUB — written from scratch in Phase 1, NOT reused from HiDiff repo loaders.
+# Requires axial-only 3D->2D slicing pipeline + BraTS-specific nested label
+# hierarchy structural penalty (locked decision, implemented Phase 2/7).
+dataset:
+  name: brats2024_gli
+  modality: mri
+  task: multiclass_nested_segmentation
+  target_structure: [whole_tumor, tumor_core, enhancing_tumor]
+  source:
+    synapse_project_id: null   # downloaded via Synapse Python client --downloadLocation
+    root: /kaggle/input/brats2024-gli
+  slicing:
+    strategy: axial_only        # locked decision — no coronal/sagittal slices
+    status: TODO_PHASE_1
+  status: TODO_PHASE_1
+  federated:
+    client_group: mri_brain_tumor
