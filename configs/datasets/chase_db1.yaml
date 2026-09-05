@@ -1,4 +1,3 @@
-# CHASE_DB1 — RGB fundus, retinal vessel segmentation
 dataset:
   name: chase_db1
   modality: fundus_rgb
@@ -8,21 +7,20 @@ dataset:
     kaggle_slug: charanjeethshasta/chasedb1
     root: /kaggle/input/datasets/charanjeethshasta/chasedb1/CHASE/data
   structure:
-    layout: flat            # no train/test subfolders, unlike DRIVE
+    layout: flat
     pattern: "Image_{patient:02d}{eye}.jpg"
     num_patients: 14
     eyes: [L, R]
   annotation:
-    primary: 1stHO          # standard ground-truth choice in CHASE_DB1 literature
-    secondary: 2ndHO        # kept for a possible future inter-annotator check
-  resize_to: [512, 512]     # matches drive.yaml — consistent input size across
-                            # the shared fundus_vessel client group
+    primary: 1stHO
+    secondary: 2ndHO
+  resize_to: [512, 512]
   split:
-    strategy: patient_wise  # keep both eyes of a patient in the same split
+    strategy: patient_wise
     train_case_ids: [01L, 01R, 02L, 02R, 03L, 03R, 04L, 04R, 05L, 05R,
                       06L, 06R, 07L, 07R, 08L, 08R, 09L, 09R, 10L, 10R,
                       11L, 11R]
     val_case_ids: [12L, 12R, 13L, 13R, 14L, 14R]
   federated:
     client_group: fundus_vessel
-  status: ready
+  status: verified
