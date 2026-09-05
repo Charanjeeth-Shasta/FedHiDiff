@@ -14,10 +14,20 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: '3.11'
 
       - name: Install Kaggle CLI
         run: pip install kaggle
+
+      - name: Debug token presence
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          if [ -z "$KAGGLE_API_TOKEN" ]; then
+            echo "KAGGLE_API_TOKEN is EMPTY or not set"
+          else
+            echo "KAGGLE_API_TOKEN is set, length: ${#KAGGLE_API_TOKEN}"
+          fi
 
       - name: Push new Kaggle dataset version
         env:
