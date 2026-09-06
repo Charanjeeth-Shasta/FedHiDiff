@@ -1,13 +1,23 @@
-# CVC-ClinicDB — RGB endoscopy, polyp segmentation
-# STUB — full loader + preprocessing spec deferred to Phase 1.
 dataset:
   name: cvc_clinicdb
   modality: endoscopy_rgb
   task: binary_segmentation
   target_structure: polyp
   source:
-    kaggle_slug: null
-    root: /kaggle/input/cvc-clinicdb
-  status: TODO_PHASE_1
+    kaggle_slug: charanjeethshasta/cvc-clinicdb
+    root: /kaggle/input/datasets/charanjeethshasta/cvc-clinicdb/CVC-ClinicDB
+  format: png   # png | tif — both present in the release; png chosen for size/speed,
+                # confirmed byte-identical to source tif via utils/image_io.py verify_pixel_identity()
+  structure:
+    layout: flat
+    images_dir: archive/PNG/Original
+    masks_dir: archive/PNG/Ground Truth
+  resize_to: [512, 512]
+  split:
+    strategy: seeded_random   # same rationale as Kvasir-SEG: independent
+                              # frames, no patient/case grouping
+    seed: 42
+    train_ratio: 0.8
   federated:
-    client_group: endoscopy_polyp
+    client_group: endoscopy_polyp   # same group as Kvasir-SEG
+  status: verified
