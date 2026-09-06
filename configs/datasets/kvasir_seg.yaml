@@ -1,13 +1,20 @@
-# Kvasir-SEG — RGB endoscopy, polyp segmentation
-# STUB — full loader + preprocessing spec deferred to Phase 1.
 dataset:
   name: kvasir_seg
   modality: endoscopy_rgb
   task: binary_segmentation
   target_structure: polyp
   source:
-    kaggle_slug: null
-    root: /kaggle/input/kvasir-seg
-  status: TODO_PHASE_1
+    kaggle_slug: charanjeethshasta/kvasir-seg
+    root: /kaggle/input/datasets/charanjeethshasta/kvasir-seg/kvasir-SEG
+  structure:
+    layout: flat
+    images_dir: images
+    masks_dir: masks
+  resize_to: [512, 512]
+  split:
+    strategy: seeded_random   # (no patient/eye grouping like CHASE_DB1)
+    seed: 42
+    train_ratio: 0.8
   federated:
     client_group: endoscopy_polyp
+  status: verified
