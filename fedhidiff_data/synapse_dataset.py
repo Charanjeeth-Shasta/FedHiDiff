@@ -61,7 +61,7 @@ import nibabel as nib
 import numpy as np
 import torch
 
-from datasets.base_dataset import FedHiDiffDataset
+from fedhidiff_data.base_dataset import FedHiDiffDataset
 
 # Raw label -> new evaluation-class index. Anything not listed (5, 9, 10, 12, 13)
 # implicitly maps to 0 (background) via the default_factory-style lookup below.

@@ -28,7 +28,7 @@ import numpy as np
 import torch
 from PIL import Image
 
-from datasets.base_dataset import FedHiDiffDataset
+from fedhidiff_data.base_dataset import FedHiDiffDataset
 
 
 class DriveDataset(FedHiDiffDataset):

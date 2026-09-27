@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from datasets.drive_dataset import DriveDataset  
+from fedhidiff_data.drive_dataset import DriveDataset  
 from utils.config import load_config  
 
 

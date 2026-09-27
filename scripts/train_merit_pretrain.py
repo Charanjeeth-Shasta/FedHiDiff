@@ -19,7 +19,7 @@ import os
 import yaml
 import torch
 
-from datasets.central_dataloader import CentralDataLoader
+from fedhidiff_data.central_dataloader import CentralDataLoader
 from training.merit_pretrain import build_merit, train_merit_standalone
 
 
@@ -33,7 +33,7 @@ def _scan_ids(images_dir):
 
 
 def _build_drive(cfg, split):
-    from datasets.drive_dataset import DriveDataset
+    from fedhidiff_data.drive_dataset import DriveDataset
     d = cfg["dataset"]
     case_ids = d["split"]["train_case_ids"] if split == "train" else d["split"]["val_case_ids"]
     return DriveDataset(
@@ -46,7 +46,7 @@ def _build_drive(cfg, split):
 
 
 def _build_chase_db1(cfg, split):
-    from datasets.chase_db1_dataset import ChaseDB1Dataset
+    from fedhidiff_data.chase_db1_dataset import ChaseDB1Dataset
     d = cfg["dataset"]
     case_ids = d["split"]["train_case_ids"] if split == "train" else d["split"]["val_case_ids"]
     return ChaseDB1Dataset(
@@ -58,7 +58,7 @@ def _build_chase_db1(cfg, split):
 
 
 def _build_kvasir_seg(cfg, split):
-    from datasets.kvasir_seg_dataset import KvasirSEGDataset
+    from fedhidiff_data.kvasir_seg_dataset import KvasirSEGDataset
     from utils.splits import seeded_random_split
     d = cfg["dataset"]
     images_dir = os.path.join(d["source"]["root"], d["structure"]["images_dir"])
@@ -76,7 +76,7 @@ def _build_kvasir_seg(cfg, split):
 
 
 def _build_cvc_clinicdb(cfg, split):
-    from datasets.cvc_clinicdb_dataset import CVCClinicDBDataset
+    from fedhidiff_data.cvc_clinicdb_dataset import CVCClinicDBDataset
     from utils.splits import seeded_random_split
     d = cfg["dataset"]
     images_dir = os.path.join(d["source"]["root"], d["structure"]["images_dir"])
@@ -95,7 +95,7 @@ def _build_cvc_clinicdb(cfg, split):
 
 
 def _build_synapse(cfg, split):
-    from datasets.synapse_dataset import SynapseDataset
+    from fedhidiff_data.synapse_dataset import SynapseDataset
     d = cfg["dataset"]
     # SynapseDataset itself uses train/test, not train/val - the "val" case
     # here maps to its held-out test set

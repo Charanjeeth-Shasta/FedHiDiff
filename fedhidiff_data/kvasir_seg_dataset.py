@@ -1,27 +1,28 @@
 """
-CHASE_DB1 (Child Heart And Health Study in England) retinal vessel dataset.
+Kvasir-SEG dataset loader — polyp segmentation from GI endoscopy images.
 
-Structure expected on disk (standard CHASE_DB1 release layout — see
-configs/datasets/chase_db1.yaml -> dataset.structure for the authoritative spec):
+Structure expected on disk (standard Kvasir-SEG release layout — see
+configs/datasets/kvasir_seg.yaml -> dataset.structure for the authoritative
+spec):
 
     <root>/
-      Image_01L.jpg   Image_01L_1stHO.png   Image_01L_2ndHO.png
-      Image_01R.jpg   Image_01R_1stHO.png   Image_01R_2ndHO.png
-      ...
-      Image_14L.jpg   Image_14L_1stHO.png   Image_14L_2ndHO.png
-      Image_14R.jpg   Image_14R_1stHO.png   Image_14R_2ndHO.png
-
-Unlike DRIVE, CHASE_DB1 ships no separate train/test folders and no FOV mask —
-all 28 images have full ground truth from two independent human annotators
-(1stHO, 2ndHO). Per configs/datasets/chase_db1.yaml -> dataset.annotation.primary,
-this loader defaults to 1stHO. The patient-wise train/val split (keeping both
-eyes of a patient together to avoid leakage) is entirely config-driven via
-`case_ids`, mirroring DriveDataset's client-subsetting mechanism — no split
-is hardcoded in this file.
+      images/    cju0qkwl35piu0993l0dewei2.jpg  ...
+      masks/     cju0qkwl35piu0993l0dewei2.jpg  ...  (same filename, binary
+                                                        polyp mask: white=polyp,
+                                                        black=background)
 
 Verified against actual attached Kaggle input on 2026-09-05:
-charanjeethshasta/chasedb1/CHASE/data — train=22, val=6;
-image [3,512,512] float32; mask [512,512] int64 {0,1}; has_ground_truth=True.
+charanjeethshasta/kvasir-seg/kvasir-SEG (note: nested one level deeper than
+the top-level slug, folder name is capitalized "kvasir-SEG") — 1000 total
+images, 80/20 split used for verification (train=800, val=200);
+image [3,512,512] float32; mask [512,512] int64 {0,1}; has_ground_truth=True
+for all samples (unlike DRIVE, Kvasir-SEG has no held-out unlabeled split).
+
+Unlike DRIVE/CHASE_DB1, Kvasir-SEG has no patient/eye grouping — each image
+is an independent case, so there is no leakage risk from a naive split.
+There is also no official train/val/test split released with the dataset,
+so the split is entirely config-driven via `case_ids` from
+configs/datasets/kvasir_seg.yaml; nothing is hardcoded in this file.
 """
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -30,26 +31,27 @@ import numpy as np
 import torch
 from PIL import Image
 
-from datasets.base_dataset import FedHiDiffDataset
+from fedhidiff_data.base_dataset import FedHiDiffDataset
 
 
-class CHASEDB1Dataset(FedHiDiffDataset):
+class KvasirSEGDataset(FedHiDiffDataset):
     def __init__(
         self,
         root: str,
         split: str = "train",                  # "train" | "val" — informational only;
                                                  # actual membership comes from `case_ids`
-        case_ids: Optional[List[str]] = None,   # e.g. ["01L","01R",...], set from
-                                                 # configs/datasets/chase_db1.yaml -> split
+        case_ids: Optional[List[str]] = None,   # image stems, set from
+                                                 # configs/datasets/kvasir_seg.yaml -> split
         resize_to: tuple = (512, 512),
-        annotation: str = "1stHO",              # "1stHO" | "2ndHO"
         transform: Optional[Callable] = None,
     ):
         self.root = Path(root)
         self.split = split
         self.resize_to = resize_to
-        self.annotation = annotation
         self.transform = transform
+
+        self.images_dir = self.root / "images"
+        self.labels_dir = self.root / "masks"
 
         self.samples = self._index_samples()
 
@@ -58,26 +60,26 @@ class CHASEDB1Dataset(FedHiDiffDataset):
 
         if not self.samples:
             raise RuntimeError(
-                f"No CHASE_DB1 samples found under {self.root} "
-                f"(annotation={self.annotation!r}). Check "
-                f"configs/datasets/chase_db1.yaml -> dataset.source.root "
+                f"No Kvasir-SEG samples found under {self.images_dir}. "
+                f"Check configs/datasets/kvasir_seg.yaml -> dataset.source.root "
                 f"points at the attached Kaggle dataset folder."
             )
 
     def _index_samples(self) -> List[Dict[str, Path]]:
-        if not self.root.exists():
+        if not self.images_dir.exists():
             return []
 
         samples = []
-        for img_path in sorted(self.root.glob("Image_*.jpg")):
-            # "Image_01L.jpg" -> case_id "01L"
-            case_id = img_path.stem.split("_", 1)[1]
-            label_matches = list(self.root.glob(f"Image_{case_id}_{self.annotation}*"))
+        for img_path in sorted(self.images_dir.glob("*")):
+            if img_path.suffix.lower() not in (".jpg", ".jpeg", ".png"):
+                continue
+            case_id = img_path.stem  # filename (no extension) is the case id
+            label_path = self.labels_dir / img_path.name
             samples.append(
                 {
                     "case_id": case_id,
                     "image_path": img_path,
-                    "label_path": label_matches[0] if label_matches else None,
+                    "label_path": label_path if label_path.exists() else None,
                 }
             )
         return samples
@@ -97,9 +99,9 @@ class CHASEDB1Dataset(FedHiDiffDataset):
             label = label.resize(self.resize_to, Image.NEAREST)
             label_np = (np.array(label) > 127).astype(np.int64)  # binarize -> {0, 1}
         else:
-            # Shouldn't occur in practice (CHASE_DB1 has full ground truth),
-            # but keep the same has_ground_truth escape hatch as DriveDataset
-            # instead of crashing on an unexpected missing file.
+            # Shouldn't occur in practice (Kvasir-SEG has full ground truth),
+            # but keep the same has_ground_truth escape hatch as DriveDataset/
+            # CHASEDB1Dataset instead of crashing on an unexpected missing file.
             label_np = np.zeros(self.resize_to[::-1], dtype=np.int64)
 
         if self.transform is not None:
@@ -118,8 +120,8 @@ class CHASEDB1Dataset(FedHiDiffDataset):
 
     @property
     def modality(self) -> str:
-        return "fundus_rgb"
+        return "endoscopy_rgb"
 
     @property
     def num_classes(self) -> int:
-        return 2  # background, vessel
+        return 2  # background, polyp

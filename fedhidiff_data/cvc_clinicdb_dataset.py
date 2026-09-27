@@ -40,7 +40,7 @@ import numpy as np
 import torch
 from PIL import Image
 
-from datasets.base_dataset import FedHiDiffDataset
+from fedhidiff_data.base_dataset import FedHiDiffDataset
 from utils.image_io import read_image_any
 
 
