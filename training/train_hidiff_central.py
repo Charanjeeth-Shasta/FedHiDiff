@@ -20,7 +20,7 @@ import torch
 from torch.optim import AdamW
 
 from model.hidiff_blocks.BBDM_binary import UNetModel
-from model.hidiff_blocks.merit_inheritance import MeritInterface
+from model.hidiff_blocks.merit_interface import MeritInterface
 from model.hidiff_blocks.modality_stem import build_stems
 from diffusion.prior_binomial_diffusion import (
     PriorBinomialDiffusion,

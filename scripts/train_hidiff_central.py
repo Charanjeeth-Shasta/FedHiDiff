@@ -18,6 +18,9 @@ import shutil
 
 import yaml
 import torch
+import sys, os
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fedhidiff_data.central_dataloader import CentralDataLoader
 from training.train_hidiff_central import build_bbdm, build_merit, build_diffusion, CentralTrainLoop

@@ -18,6 +18,9 @@ import os
 
 import yaml
 import torch
+import sys, os
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fedhidiff_data.central_dataloader import CentralDataLoader
 from training.merit_pretrain import build_merit, train_merit_standalone

@@ -7,7 +7,7 @@ all 5 central datasets. Produces the checkpoint stage 3
 (train_hidiff_central.py) loads as its prior_model starting point.
 
 MeritInterface.forward(x, mask=mask) already computes the MUTATION loss
-internally (see model/hidiff_blocks/merit_inheritance.py), so this loop needs
+internally (see model/hidiff_blocks/merit_interface.py), so this loop needs
 only a single optimizer and no manual loss-subset logic.
 
 ASSUMPTION FLAG: assumes each batch comes from a single dataset (dataloader
@@ -21,7 +21,7 @@ import os
 import torch
 from torch.optim import AdamW
 
-from model.hidiff_blocks.merit_inheritance import MeritInterface
+from model.hidiff_blocks.merit_interface import MeritInterface
 from utils.label_remap import remap_mask, NUM_CLASSES
 
 
