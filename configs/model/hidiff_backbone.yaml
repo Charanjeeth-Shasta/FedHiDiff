@@ -1,16 +1,16 @@
 # configs/model/hidiff_backbone.yaml
 
 merit:
-  n_class: 9                         # shared central backbone, padded to Synapse's K=9
+  n_class: 13                         # shared central backbone, 8 Synapse organs + 4 dedicated binary-dataset slots + background
   img_size_s1: [256, 256]
   img_size_s2: [224, 224]
   model_scale: small
   decoder_aggregation: additive
-  pretrained_maxvit_dir: ./pretrained_pth/maxvit/
+  pretrained_maxvit_dir: /kaggle/input/datasets/charanjeethshasta/maxvit-pretrained-weights/
   maxvit_checkpoints:                # exact filenames MERIT's load_pretrained_weights() expects
     "256": maxxvit_rmlp_small_rw_256_sw-37e217ff.pth
     "224": maxvit_rmlp_small_rw_224_sw-6ef0ae4f.pth
-  prior_pretrain_checkpoint: null    # set once stage 2 (MERIT standalone pretrain) produces one
+  prior_pretrain_checkpoint: null    # filled in once training/merit_pretrain.py produces one
 
 bbdm:
   model_type: binary_cross_merit

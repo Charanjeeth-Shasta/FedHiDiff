@@ -1,0 +1,176 @@
+"""
+scripts/train_merit_pretrain.py
+
+Entrypoint for MERIT standalone pretraining (stage 2). Reads
+configs/model/hidiff_backbone.yaml plus each dataset's own
+configs/datasets/<name>.yaml, builds the 5 datasets (BraTS excluded - still
+TODO_PHASE_1) + CentralDataLoader, builds MeritInterface, and runs
+training/merit_pretrain.py's loop.
+
+ASSUMPTION FLAG: only DriveDataset's constructor signature was independently
+confirmed earlier in this project. The other 4 builders below mirror that
+same shape (root, split, case_ids, resize_to, ...) - if a real signature
+differs, this fails loudly with a TypeError naming the bad kwarg, not silently.
+"""
+
+import argparse
+import os
+
+import yaml
+import torch
+
+from datasets.central_dataloader import CentralDataLoader
+from training.merit_pretrain import build_merit, train_merit_standalone
+
+
+def load_yaml(path):
+    with open(path, "r") as f:
+        return yaml.safe_load(f)
+
+
+def _scan_ids(images_dir):
+    return sorted(os.path.splitext(f)[0] for f in os.listdir(images_dir))
+
+
+def _build_drive(cfg, split):
+    from datasets.drive_dataset import DriveDataset
+    d = cfg["dataset"]
+    case_ids = d["split"]["train_case_ids"] if split == "train" else d["split"]["val_case_ids"]
+    return DriveDataset(
+        root=d["source"]["root"],
+        split=split,
+        case_ids=case_ids,
+        resize_to=tuple(d["resize_to"]),
+        apply_fov_mask=d["apply_fov_mask"],
+    )
+
+
+def _build_chase_db1(cfg, split):
+    from datasets.chase_db1_dataset import ChaseDB1Dataset
+    d = cfg["dataset"]
+    case_ids = d["split"]["train_case_ids"] if split == "train" else d["split"]["val_case_ids"]
+    return ChaseDB1Dataset(
+        root=d["source"]["root"],
+        split=split,
+        case_ids=case_ids,
+        resize_to=tuple(d["resize_to"]),
+    )
+
+
+def _build_kvasir_seg(cfg, split):
+    from datasets.kvasir_seg_dataset import KvasirSEGDataset
+    from utils.splits import seeded_random_split
+    d = cfg["dataset"]
+    images_dir = os.path.join(d["source"]["root"], d["structure"]["images_dir"])
+    all_ids = _scan_ids(images_dir)
+    train_ids, val_ids = seeded_random_split(
+        all_ids, seed=d["split"]["seed"], train_ratio=d["split"]["train_ratio"]
+    )
+    case_ids = train_ids if split == "train" else val_ids
+    return KvasirSEGDataset(
+        root=d["source"]["root"],
+        split=split,
+        case_ids=case_ids,
+        resize_to=tuple(d["resize_to"]),
+    )
+
+
+def _build_cvc_clinicdb(cfg, split):
+    from datasets.cvc_clinicdb_dataset import CVCClinicDBDataset
+    from utils.splits import seeded_random_split
+    d = cfg["dataset"]
+    images_dir = os.path.join(d["source"]["root"], d["structure"]["images_dir"])
+    all_ids = _scan_ids(images_dir)
+    train_ids, val_ids = seeded_random_split(
+        all_ids, seed=d["split"]["seed"], train_ratio=d["split"]["train_ratio"]
+    )
+    case_ids = train_ids if split == "train" else val_ids
+    return CVCClinicDBDataset(
+        root=d["source"]["root"],
+        split=split,
+        case_ids=case_ids,
+        format=d["format"],
+        resize_to=tuple(d["resize_to"]),
+    )
+
+
+def _build_synapse(cfg, split):
+    from datasets.synapse_dataset import SynapseDataset
+    d = cfg["dataset"]
+    # SynapseDataset itself uses train/test, not train/val - the "val" case
+    # here maps to its held-out test set
+    internal_split = "train" if split == "train" else "test"
+    case_ids = d["split"]["train_case_ids"] if split == "train" else d["split"]["test_case_ids"]
+    return SynapseDataset(
+        root=d["source"]["root"],
+        split=internal_split,
+        case_ids=case_ids,
+        resize_to=tuple(d["resize_to"]),
+    )
+
+
+DATASET_BUILDERS = {
+    "drive": _build_drive,
+    "chase_db1": _build_chase_db1,
+    "kvasir_seg": _build_kvasir_seg,
+    "cvc_clinicdb": _build_cvc_clinicdb,
+    "synapse": _build_synapse,
+}
+
+
+def build_dataset(name, dataset_config_path, split="train"):
+    cfg = load_yaml(dataset_config_path)
+    return DATASET_BUILDERS[name](cfg, split)
+
+
+def ensure_maxvit_weights(config):
+    """Copies MaxViT weights from wherever you attached them on Kaggle
+    (config['merit']['pretrained_maxvit_dir']) into ./pretrained_pth/maxvit/ -
+    the hardcoded relative path the vendored MERIT code's own
+    load_pretrained_weights() expects. Call once, before building MeritInterface."""
+    import shutil
+    m = config["merit"]
+    dest_dir = "./pretrained_pth/maxvit/"
+    os.makedirs(dest_dir, exist_ok=True)
+    for filename in m["maxvit_checkpoints"].values():
+        src = os.path.join(m["pretrained_maxvit_dir"], filename)
+        dst = os.path.join(dest_dir, filename)
+        if not os.path.exists(dst):
+            shutil.copy(src, dst)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--backbone_config", default="configs/model/hidiff_backbone.yaml")
+    parser.add_argument("--dataset_config_dir", default="configs/datasets")
+    parser.add_argument("--batch_size", type=int, default=4)
+    parser.add_argument("--num_workers", type=int, default=4)
+    parser.add_argument("--lr", type=float, default=1e-4)
+    parser.add_argument("--max_epochs", type=int, default=100)
+    parser.add_argument("--save_path", default="./outputs/checkpoints/merit_pretrain")
+    args = parser.parse_args()
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    config = load_yaml(args.backbone_config)
+
+    ensure_maxvit_weights(config)
+
+    datasets = {
+        name: build_dataset(name, f"{args.dataset_config_dir}/{name}.yaml", split="train")
+        for name in DATASET_BUILDERS
+    }
+    central_loader = CentralDataLoader(
+        datasets, batch_size=args.batch_size, num_workers=args.num_workers
+    )
+
+    model = build_merit(config, device)
+
+    final_ckpt = train_merit_standalone(
+        model, central_loader, device,
+        lr=args.lr, max_epochs=args.max_epochs, save_path=args.save_path,
+    )
+    print(f"MERIT pretraining done. Final checkpoint: {final_ckpt}")
+
+
+if __name__ == "__main__":
+    main()
