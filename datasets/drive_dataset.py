@@ -11,15 +11,15 @@ configs/datasets/drive.yaml -> dataset.structure for the authoritative spec):
         mask/          21_training_mask.gif ...
       test/
         images/        01_test.tif ... 20_test.tif
-        1st_manual/    01_manual1.gif ...
         mask/          01_test_mask.gif ...
+        (no 1st_manual/ under test/ — DRIVE's official test split has no
+        publicly released ground-truth masks, by design of the original
+        challenge organizers)
 
-NOTE: this is a Phase 0/1 skeleton implementation — enough to verify the data
-is readable and shaped correctly (see scripts/phase0_verify_data.py). The
-augmentation pipeline (albumentations) and CLAHE preprocessing referenced in
-configs/datasets/drive.yaml are wired in properly during Phase 1 once the
-training loop exists to consume them; this class already exposes the hooks
-(`self.transform`) so Phase 1 doesn't need to touch this file's structure.
+Verified against actual attached Kaggle input on 2026-09-05:
+charanjeethshasta/drive-db/DRIVE — train=16, val=4, test=20;
+image [3,512,512] float32; mask [512,512] int64 {0,1};
+test has_ground_truth=False as expected.
 """
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -101,10 +101,9 @@ class DriveDataset(FedHiDiffDataset):
             label_np = (np.array(label) > 127).astype(np.int64)  # binarize -> {0, 1}
         else:
             # DRIVE test-set masks were never publicly released by the challenge
-            # organizers, even from the official source — return an all-zero
-            # placeholder rather than crashing, so phase0_verify_data.py can
-            # still report the gap explicitly and downstream code can gate on
-            # `has_ground_truth` instead of assuming a mask always exists.
+            # organizers — return an all-zero placeholder rather than crashing,
+            # so downstream code can gate on `has_ground_truth` instead of
+            # assuming a mask always exists.
             label_np = np.zeros(self.resize_to[::-1], dtype=np.int64)
 
         if self.apply_fov_mask and s["fov_path"] is not None:

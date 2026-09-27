@@ -19,9 +19,9 @@ eyes of a patient together to avoid leakage) is entirely config-driven via
 `case_ids`, mirroring DriveDataset's client-subsetting mechanism — no split
 is hardcoded in this file.
 
-NOTE: this is a Phase 1 skeleton at the same level of completeness as
-drive_dataset.py. Augmentation pipeline wiring is deferred to when the
-training loop exists (see drive_dataset.py's docstring for the same note).
+Verified against actual attached Kaggle input on 2026-09-05:
+charanjeethshasta/chasedb1/CHASE/data — train=22, val=6;
+image [3,512,512] float32; mask [512,512] int64 {0,1}; has_ground_truth=True.
 """
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional

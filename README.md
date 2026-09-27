@@ -75,4 +75,4 @@ The final model generates three clinically relevant tumor segmentation masks:
 ### Clone the Repository
 
 ```bash
-git clone https://github.com/your-username/FedHiDiff.git
+git clone https://github.com/Charanjeeth-Shasta/FedHiDiff.git

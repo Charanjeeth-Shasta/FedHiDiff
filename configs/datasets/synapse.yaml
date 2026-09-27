@@ -1,16 +1,53 @@
-# Synapse — CT, multi-organ abdominal segmentation
-# STUB — written from scratch in Phase 1, NOT reused from HiDiff repo loaders.
-# Requires axial-only 3D->2D slicing pipeline (locked decision).
 dataset:
   name: synapse
   modality: ct
   task: multiclass_segmentation
-  target_structure: multi_organ_abdominal
+  target_structure: abdominal_organs
   source:
-    root: /kaggle/input/synapse-multiorgan
-  slicing:
-    strategy: axial_only
-    status: TODO_PHASE_1
-  status: TODO_PHASE_1
+    kaggle_slug: charanjeethshasta/abdomen-synapse-2024
+    root: /kaggle/input/datasets/charanjeethshasta/abdomen-synapse-2024/Abdomen_Data_Synapse/rawdata
+  structure:
+    layout: pseudo_folder_per_case  # imgXXXX.nii / labelXXXX.nii are directories
+                                    # containing one real .nii file -- see
+                                    # datasets/synapse_dataset.py _resolve_nii()
+  preprocessing:
+    hu_clip: [-125, 275]
+    normalize: per_volume_0_1        # applied BEFORE slicing
+  resize_to: [512, 512]
+  raw_labels:      # confirmed from NVIDIA/MONAI BTCV bundle docs
+    0: background
+    1: spleen
+    2: right_kidney
+    3: left_kidney
+    4: gallbladder
+    5: esophagus              # dropped -> background
+    6: liver
+    7: stomach
+    8: aorta
+    9: inferior_vena_cava     # dropped -> background
+    10: portal_splenic_veins  # dropped -> background
+    11: pancreas
+    12: right_adrenal_gland   # dropped -> background
+    13: left_adrenal_gland    # dropped -> background
+  evaluation_classes:   # FedHiDiff's own index ordering -- Dice compared by
+                         # NAME against literature, not by raw integer match
+    0: background
+    1: aorta
+    2: gallbladder
+    3: left_kidney
+    4: right_kidney
+    5: liver
+    6: pancreas
+    7: spleen
+    8: stomach
+  split:
+    strategy: literature_exact   # matches TransUNet/Swin-UNet/nnFormer protocol,
+                                # derived from the actual lists_Synapse/{train,test_vol}.txt
+    train_case_ids: ["0005","0006","0007","0009","0010","0021","0023","0024",
+                      "0026","0027","0028","0030","0031","0033","0034","0037",
+                      "0039","0040"]
+    test_case_ids: ["0001","0002","0003","0004","0008","0022","0025","0029",
+                     "0032","0035","0036","0038"]
   federated:
-    client_group: ct_abdominal
+    client_group: ct_multiorgan
+  status: pending_verification
