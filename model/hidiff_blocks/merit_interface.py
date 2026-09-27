@@ -17,12 +17,17 @@ merit/maxxvit_4out.py, merit/decoders.py, merit/models_timm/...).
 
 import itertools
 
+import sys, os
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch.nn.modules.loss import CrossEntropyLoss
 
-from .merit.networks import MERIT_Cascaded
+_merit_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'merit')
+if _merit_dir not in sys.path:
+    sys.path.insert(0, _merit_dir)
+
+from .merit.lib.networks import MERIT_Cascaded
 
 
 class DiceLoss(nn.Module):
