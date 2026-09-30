@@ -52,7 +52,7 @@ def _build_chase_db1(cfg, split):
     from fedhidiff_data.chase_db1_dataset import CHASEDB1Dataset
     d = cfg["dataset"]
     case_ids = d["split"]["train_case_ids"] if split == "train" else d["split"]["val_case_ids"]
-    return ChaseDB1Dataset(
+    return CHASEDB1Dataset(
         root=d["source"]["root"],
         split=split,
         case_ids=case_ids,
