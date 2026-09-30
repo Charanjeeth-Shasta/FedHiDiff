@@ -49,7 +49,7 @@ def _build_drive(cfg, split):
 
 
 def _build_chase_db1(cfg, split):
-    from fedhidiff_data.chase_db1_dataset import ChaseDB1Dataset
+    from fedhidiff_data.chase_db1_dataset import CHASEDB1Dataset
     d = cfg["dataset"]
     case_ids = d["split"]["train_case_ids"] if split == "train" else d["split"]["val_case_ids"]
     return ChaseDB1Dataset(
