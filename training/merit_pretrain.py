@@ -20,6 +20,7 @@ import os
 
 import torch
 from torch.optim import AdamW
+import torch.nn.functional as F
 
 from model.hidiff_blocks.merit_interface import MeritInterface
 from utils.label_remap import remap_mask, NUM_CLASSES
@@ -49,6 +50,11 @@ def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4
         for batch in dataloader:
             image = batch["image"].to(device)
             mask = batch["mask"].to(device)
+            img_size_s1 = model.img_size_s1
+            image = F.interpolate(image, size=img_size_s1, mode="bilinear", align_corners=False)
+            mask = F.interpolate(
+                mask.unsqueeze(1).float(), size=img_size_s1, mode="nearest"
+            ).squeeze(1).long()
             dataset_name = batch["dataset_name"]
             if isinstance(dataset_name, (list, tuple)):
                 dataset_name = dataset_name[0]
