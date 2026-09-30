@@ -92,7 +92,7 @@ def _build_cvc_clinicdb(cfg, split):
         root=d["source"]["root"],
         split=split,
         case_ids=case_ids,
-        format=d["format"],
+        image_format=d["format"],
         resize_to=tuple(d["resize_to"]),
     )
 
