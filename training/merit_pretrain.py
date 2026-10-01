@@ -22,7 +22,7 @@ import torch
 from torch.optim import AdamW
 import torch.nn.functional as F
 
-from model.hidiff_blocks.merit_interface import MeritInterfaces
+from model.hidiff_blocks.merit_interface import MeritInterface
 from utils.label_remap import remap_mask, NUM_CLASSES
 
 
