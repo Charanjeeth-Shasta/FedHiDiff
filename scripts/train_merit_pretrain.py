@@ -149,7 +149,7 @@ def main():
     parser.add_argument("--batch_size", type=int, default=4)
     parser.add_argument("--num_workers", type=int, default=4)
     parser.add_argument("--lr", type=float, default=1e-4)
-    parser.add_argument("--max_epochs", type=int, default=100)
+    parser.add_argument("--max_steps", type=int, default=20000)
     parser.add_argument("--save_path", default="./outputs/checkpoints/merit_pretrain")
     args = parser.parse_args()
 
@@ -169,8 +169,8 @@ def main():
     model = build_merit(config, device)
 
     final_ckpt = train_merit_standalone(
-        model, central_loader, device,
-        lr=args.lr, max_epochs=args.max_epochs, save_path=args.save_path,
+    model, central_loader, device,
+    lr=args.lr, max_steps=args.max_steps, save_path=args.save_path,
     )
     print(f"MERIT pretraining done. Final checkpoint: {final_ckpt}")
 

@@ -22,7 +22,7 @@ import torch
 from torch.optim import AdamW
 import torch.nn.functional as F
 
-from model.hidiff_blocks.merit_interface import MeritInterface
+from model.hidiff_blocks.merit_interface import MeritInterfaces
 from utils.label_remap import remap_mask, NUM_CLASSES
 
 
@@ -39,40 +39,41 @@ def build_merit(config, device):
 
 
 def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4,
-                            max_epochs=100, save_path="./outputs/checkpoints/merit_pretrain",
+                            max_steps=20000, save_every=2000,
+                            save_path="./outputs/checkpoints/merit_pretrain",
                             log_every=50):
     os.makedirs(save_path, exist_ok=True)
     optimizer = AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     model.train()
 
-    step = 0
-    for epoch in range(max_epochs):
-        for batch in dataloader:
-            image = batch["image"].to(device)
-            mask = batch["mask"].to(device)
-            img_size_s1 = model.img_size_s1
-            image = F.interpolate(image, size=img_size_s1, mode="bilinear", align_corners=False)
-            mask = F.interpolate(
-                mask.unsqueeze(1).float(), size=img_size_s1, mode="nearest"
-            ).squeeze(1).long()
-            dataset_name = batch["dataset_name"]
-            if isinstance(dataset_name, (list, tuple)):
-                dataset_name = dataset_name[0]
+    for step, batch in enumerate(dataloader):
+        if step >= max_steps:
+            break
 
-            remapped_mask = remap_mask(mask, dataset_name)
+        image = batch["image"].to(device)
+        mask = batch["mask"].to(device)
+        dataset_name = batch["dataset_name"]
+        if isinstance(dataset_name, (list, tuple)):
+            dataset_name = dataset_name[0]
 
-            optimizer.zero_grad()
-            _, _, loss = model(image, mask=remapped_mask)
-            loss.backward()
-            optimizer.step()
+        img_size_s1 = model.img_size_s1
+        image = F.interpolate(image, size=img_size_s1, mode="bilinear", align_corners=False)
+        mask = F.interpolate(mask.unsqueeze(1).float(), size=img_size_s1, mode="nearest").squeeze(1).long()
 
-            if step % log_every == 0:
-                print(f"epoch {epoch} step {step} dataset {dataset_name} loss {loss.item():.4f}")
-            step += 1
+        remapped_mask = remap_mask(mask, dataset_name)
 
-        ckpt = os.path.join(save_path, f"merit_epoch{epoch:04d}.pth")
-        torch.save(model.state_dict(), ckpt)
-        print(f"saved {ckpt}")
+        optimizer.zero_grad()
+        _, _, loss = model(image, mask=remapped_mask)
+        loss.backward()
+        optimizer.step()
+
+        if step % log_every == 0:
+            print(f"step {step}/{max_steps} dataset {dataset_name} loss {loss.item():.4f}")
+
+        if step % save_every == 0 and step > 0:
+            ckpt = os.path.join(save_path, f"merit_step{step:06d}.pth")
+            torch.save(model.state_dict(), ckpt)
+            print(f"saved {ckpt}")
 
     final_path = os.path.join(save_path, "merit_final.pth")
     torch.save(model.state_dict(), final_path)
