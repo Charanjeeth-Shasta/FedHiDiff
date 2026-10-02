@@ -19,12 +19,12 @@ possible without its own padding step, which isn't built yet.
 import os
 
 import torch
+import torch.nn as nn
 from torch.optim import AdamW
 import torch.nn.functional as F
 
 from model.hidiff_blocks.merit_interface import MeritInterface
 from utils.label_remap import remap_mask, NUM_CLASSES
-
 
 def build_merit(config, device):
     m = config["merit"]
@@ -35,6 +35,9 @@ def build_merit(config, device):
         model_scale=m["model_scale"],
         decoder_aggregation=m["decoder_aggregation"],
     ).to(device)
+    if torch.cuda.device_count() > 1:
+        print(f"Using {torch.cuda.device_count()} GPUs via DataParallel")
+        model = nn.DataParallel(model)
     return model
 
 
@@ -46,6 +49,9 @@ def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4
     optimizer = AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     model.train()
 
+    # DataParallel wraps the real model in .module — attributes live there
+    img_size_s1 = model.module.img_size_s1 if isinstance(model, nn.DataParallel) else model.img_size_s1
+
     for step, batch in enumerate(dataloader):
         if step >= max_steps:
             break
@@ -56,7 +62,6 @@ def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4
         if isinstance(dataset_name, (list, tuple)):
             dataset_name = dataset_name[0]
 
-        img_size_s1 = model.img_size_s1
         image = F.interpolate(image, size=img_size_s1, mode="bilinear", align_corners=False)
         mask = F.interpolate(mask.unsqueeze(1).float(), size=img_size_s1, mode="nearest").squeeze(1).long()
 
@@ -64,6 +69,7 @@ def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4
 
         optimizer.zero_grad()
         _, _, loss = model(image, mask=remapped_mask)
+        loss = loss.mean()  # DataParallel returns one loss per GPU; average them before backward
         loss.backward()
         optimizer.step()
 
@@ -72,9 +78,11 @@ def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4
 
         if step % save_every == 0 and step > 0:
             ckpt = os.path.join(save_path, f"merit_step{step:06d}.pth")
-            torch.save(model.state_dict(), ckpt)
+            state = model.module.state_dict() if isinstance(model, nn.DataParallel) else model.state_dict()
+            torch.save(state, ckpt)
             print(f"saved {ckpt}")
 
     final_path = os.path.join(save_path, "merit_final.pth")
-    torch.save(model.state_dict(), final_path)
+    state = model.module.state_dict() if isinstance(model, nn.DataParallel) else model.state_dict()
+    torch.save(state, final_path)
     return final_path
