@@ -62,8 +62,8 @@ def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4
         if isinstance(dataset_name, (list, tuple)):
             dataset_name = dataset_name[0]
 
-        image = F.interpolate(image, size=img_size_s1, mode="bilinear", align_corners=False)
-        mask = F.interpolate(mask.unsqueeze(1).float(), size=img_size_s1, mode="nearest").squeeze(1).long()
+        image = F.interpolate(image, size=img_size_s1, mode="bilinear", align_corners=False).contiguous()
+        mask = F.interpolate(mask.unsqueeze(1).float(), size=img_size_s1, mode="nearest").squeeze(1).long().contiguous()
 
         remapped_mask = remap_mask(mask, dataset_name)
 
