@@ -17,10 +17,11 @@ possible without its own padding step, which isn't built yet.
 """
 
 import os
-
+import math
 import torch
 import torch.nn as nn
 from torch.optim import AdamW
+from torch.optim.lr_scheduler import LambdaLR
 import torch.nn.functional as F
 
 from model.hidiff_blocks.merit_interface import MeritInterface
@@ -37,19 +38,28 @@ def build_merit(config, device):
     ).to(device)
     return model
 
-
 def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4,
-                            max_steps=20000, save_every=2000,
-                            save_path="./outputs/checkpoints/merit_pretrain",
-                            log_every=50):
+                           max_steps=5000, save_every=500, warmup_steps=250,
+                           accum_steps=4, grad_clip=1.0,
+                           save_path="./outputs/checkpoints/merit_pretrain",
+                           log_every=25):
     os.makedirs(save_path, exist_ok=True)
     optimizer = AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
+
+    def lr_lambda(s):
+        if s < warmup_steps:
+            return (s + 1) / warmup_steps
+        p = (s - warmup_steps) / max(1, max_steps - warmup_steps)
+        return 0.01 + 0.99 * 0.5 * (1 + math.cos(math.pi * p))
+
+    scheduler = LambdaLR(optimizer, lr_lambda)
     model.train()
-
     img_size_s1 = model.img_size_s1
+    loss_ema = {}
+    optimizer.zero_grad()
 
-    for step, batch in enumerate(dataloader):
-        if step >= max_steps:
+    for micro, batch in enumerate(dataloader):
+        if micro // accum_steps >= max_steps:
             break
 
         image = batch["image"].to(device)
@@ -60,21 +70,28 @@ def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4
 
         image = F.interpolate(image, size=img_size_s1, mode="bilinear", align_corners=False).contiguous()
         mask = F.interpolate(mask.unsqueeze(1).float(), size=img_size_s1, mode="nearest").squeeze(1).long().contiguous()
-
         remapped_mask = remap_mask(mask, dataset_name)
 
-        optimizer.zero_grad()
         _, _, loss = model(image, mask=remapped_mask)
-        loss.backward()
-        optimizer.step()
+        (loss / accum_steps).backward()
 
-        if step % log_every == 0:
-            print(f"step {step}/{max_steps} dataset {dataset_name} loss {loss.item():.4f}")
+        prev = loss_ema.get(dataset_name, loss.item())
+        loss_ema[dataset_name] = 0.95 * prev + 0.05 * loss.item()
 
-        if step % save_every == 0 and step > 0:
-            ckpt = os.path.join(save_path, f"merit_step{step:06d}.pth")
-            torch.save(model.state_dict(), ckpt)
-            print(f"saved {ckpt}")
+        if (micro + 1) % accum_steps == 0:
+            torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
+            optimizer.step()
+            scheduler.step()
+            optimizer.zero_grad()
+            step = (micro + 1) // accum_steps
+
+            if step % log_every == 0:
+                ema_str = " ".join(f"{k}={v:.3f}" for k, v in sorted(loss_ema.items()))
+                print(f"step {step}/{max_steps} lr {scheduler.get_last_lr()[0]:.2e} ema: {ema_str}")
+            if step % save_every == 0:
+                ckpt = os.path.join(save_path, f"merit_step{step:06d}.pth")
+                torch.save(model.state_dict(), ckpt)
+                print(f"saved {ckpt}")
 
     final_path = os.path.join(save_path, "merit_final.pth")
     torch.save(model.state_dict(), final_path)
