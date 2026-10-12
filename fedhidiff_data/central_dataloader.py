@@ -24,16 +24,14 @@ from torch.utils.data import DataLoader
 
 class CentralDataLoader:
     def __init__(self, datasets: dict, batch_size=4, num_workers=4,
-                 weighting="by_size", seed=None):
+                 weighting="by_size", min_weight=0.0, seed=None):
         """
-        datasets: {dataset_name: torch.utils.data.Dataset}, one entry per
-            central dataset, e.g.:
-            {"synapse": SynapseDataset(...), "drive": DriveDataset(...),
-             "chase_db1": ChaseDB1Dataset(...), "kvasir_seg": KvasirSEGDataset(...),
-             "cvc_clinicdb": CVCClinicDBDataset(...)}
-        weighting: "by_size" (probability proportional to dataset length, so
-            a full pass sees each sample roughly equally often) or "uniform"
-            (each dataset picked with equal probability regardless of size).
+        ...
+        weighting: "by_size" (prob. proportional to dataset length),
+            "sqrt" (proportional to sqrt of length; dampens large datasets so
+            tiny ones like DRIVE/CHASE_DB1 still get visited), or "uniform".
+        min_weight: optional per-dataset probability floor (e.g. 0.05),
+            applied after weighting, then renormalized.
         """
         self.names = list(datasets.keys())
         self.loaders = {
@@ -45,12 +43,23 @@ class CentralDataLoader:
 
         sizes = {name: len(ds) for name, ds in datasets.items()}
         if weighting == "by_size":
-            total = sum(sizes.values())
-            self.weights = [sizes[name] / total for name in self.names]
+            raw = [sizes[n] for n in self.names]
+        elif weighting == "sqrt":
+            raw = [sizes[n] ** 0.5 for n in self.names]
         elif weighting == "uniform":
-            self.weights = [1.0 / len(self.names)] * len(self.names)
+            raw = [1.0] * len(self.names)
         else:
             raise ValueError(f"unknown weighting: {weighting}")
+
+        total = sum(raw)
+        weights = [r / total for r in raw]
+        if min_weight > 0:
+            weights = [max(w, min_weight) for w in weights]
+            total = sum(weights)
+            weights = [w / total for w in weights]
+        self.weights = weights
+        print("CentralDataLoader sampling weights:",
+              {n: round(w, 3) for n, w in zip(self.names, self.weights)})
 
         self._rng = random.Random(seed)
 

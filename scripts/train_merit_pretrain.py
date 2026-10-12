@@ -141,15 +141,20 @@ def ensure_maxvit_weights(config):
         if not os.path.exists(dst):
             shutil.copy(src, dst)
 
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--backbone_config", default="configs/model/hidiff_backbone.yaml")
     parser.add_argument("--dataset_config_dir", default="configs/datasets")
-    parser.add_argument("--batch_size", type=int, default=4)
-    parser.add_argument("--num_workers", type=int, default=4)
+    parser.add_argument("--batch_size", type=int, default=2)
+    parser.add_argument("--num_workers", type=int, default=2)
     parser.add_argument("--lr", type=float, default=1e-4)
-    parser.add_argument("--max_steps", type=int, default=20000)
+    parser.add_argument("--max_steps", type=int, default=5000,
+                        help="optimizer steps (each = accum_steps micro-batches)")
+    parser.add_argument("--accum_steps", type=int, default=4)
+    parser.add_argument("--warmup_steps", type=int, default=250)
+    parser.add_argument("--save_every", type=int, default=1000)
+    parser.add_argument("--weighting", default="sqrt", choices=["by_size", "sqrt", "uniform"])
+    parser.add_argument("--min_weight", type=float, default=0.0)
     parser.add_argument("--save_path", default="./outputs/checkpoints/merit_pretrain")
     args = parser.parse_args()
 
@@ -163,14 +168,17 @@ def main():
         for name in DATASET_BUILDERS
     }
     central_loader = CentralDataLoader(
-        datasets, batch_size=args.batch_size, num_workers=args.num_workers
+        datasets, batch_size=args.batch_size, num_workers=args.num_workers,
+        weighting=args.weighting, min_weight=args.min_weight,
     )
 
     model = build_merit(config, device)
 
     final_ckpt = train_merit_standalone(
-    model, central_loader, device,
-    lr=args.lr, max_steps=args.max_steps, save_path=args.save_path,
+        model, central_loader, device,
+        lr=args.lr, max_steps=args.max_steps, save_path=args.save_path,
+        accum_steps=args.accum_steps, warmup_steps=args.warmup_steps,
+        save_every=args.save_every,
     )
     print(f"MERIT pretraining done. Final checkpoint: {final_ckpt}")
 
