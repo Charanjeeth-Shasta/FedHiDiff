@@ -23,6 +23,7 @@ import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fedhidiff_data.central_dataloader import CentralDataLoader
+from utils.augment import make_transform   
 from training.merit_pretrain import build_merit, train_merit_standalone
 
 
@@ -141,8 +142,19 @@ def ensure_maxvit_weights(config):
         if not os.path.exists(dst):
             shutil.copy(src, dst)
 
+def build_dataset(name, dataset_config_path, split="train", augment=False):
+    cfg = load_yaml(dataset_config_path)
+    ds = DATASET_BUILDERS[name](cfg, split)
+    if augment and split == "train":
+        if hasattr(ds, "transform"):
+            ds.transform = make_transform(name)
+        else:
+            print(f"WARNING: {name} has no transform hook; augmentation NOT applied")
+    return ds
+
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--no_augment", action="store_true")
     parser.add_argument("--backbone_config", default="configs/model/hidiff_backbone.yaml")
     parser.add_argument("--dataset_config_dir", default="configs/datasets")
     parser.add_argument("--batch_size", type=int, default=2)
@@ -164,8 +176,9 @@ def main():
     ensure_maxvit_weights(config)
 
     datasets = {
-        name: build_dataset(name, f"{args.dataset_config_dir}/{name}.yaml", split="train")
-        for name in DATASET_BUILDERS
+    name: build_dataset(name, f"{args.dataset_config_dir}/{name}.yaml", split="train",
+                        augment=not args.no_augment)
+    for name in DATASET_BUILDERS
     }
     central_loader = CentralDataLoader(
         datasets, batch_size=args.batch_size, num_workers=args.num_workers,

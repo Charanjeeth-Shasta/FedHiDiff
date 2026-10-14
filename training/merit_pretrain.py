@@ -19,6 +19,7 @@ possible without its own padding step, which isn't built yet.
 import os
 import math
 import torch
+import random
 import torch.nn as nn
 from torch.optim import AdamW
 from torch.optim.lr_scheduler import LambdaLR
@@ -37,6 +38,21 @@ def build_merit(config, device):
         decoder_aggregation=m["decoder_aggregation"],
     ).to(device)
     return model
+
+CROP_DATASETS = ("drive", "chase_db1")   # thin vessels: native-res crops, not downsampling
+
+def _prepare(image, mask, dataset_name, size):
+    if dataset_name in CROP_DATASETS:
+        _, _, H, W = image.shape
+        th, tw = size
+        ii, mm = [], []
+        for b in range(image.shape[0]):
+            t, l = random.randint(0, H - th), random.randint(0, W - tw)
+            ii.append(image[b:b+1, :, t:t+th, l:l+tw]); mm.append(mask[b:b+1, t:t+th, l:l+tw])
+        return torch.cat(ii).contiguous(), torch.cat(mm).contiguous()
+    image = F.interpolate(image, size=size, mode="bilinear", align_corners=False).contiguous()
+    mask = F.interpolate(mask.unsqueeze(1).float(), size=size, mode="nearest").squeeze(1).long().contiguous()
+    return image, mask
 
 def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4,
                            max_steps=5000, save_every=500, warmup_steps=250,
@@ -68,8 +84,7 @@ def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4
         if isinstance(dataset_name, (list, tuple)):
             dataset_name = dataset_name[0]
 
-        image = F.interpolate(image, size=img_size_s1, mode="bilinear", align_corners=False).contiguous()
-        mask = F.interpolate(mask.unsqueeze(1).float(), size=img_size_s1, mode="nearest").squeeze(1).long().contiguous()
+        image, mask = _prepare(image, mask, dataset_name, img_size_s1)
         remapped_mask = remap_mask(mask, dataset_name)
 
         _, _, loss = model(image, mask=remapped_mask)
