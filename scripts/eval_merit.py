@@ -129,7 +129,8 @@ def main():
     config = load_yaml(args.backbone_config)
     ensure_maxvit_weights(config)
     model = build_merit(config, device)
-    model.load_state_dict(torch.load(args.ckpt, map_location=device))
+    sd = torch.load(args.ckpt, map_location=device)
+    model.load_state_dict(sd.get("model", sd))
     model.eval()
     size = tuple(config["merit"]["img_size_s1"])
 

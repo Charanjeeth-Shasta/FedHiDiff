@@ -53,7 +53,7 @@ class DiceLoss(nn.Module):
         loss = (2 * intersect + smooth) / (z_sum + y_sum + smooth)
         return 1 - loss
 
-    def forward(self, inputs, target, weight=None, softmax=False):
+    def forward(self, inputs, target, weight=None, softmax=False, valid_classes=None):
         if softmax:
             inputs = torch.softmax(inputs, dim=1)
         target = self._one_hot_encoder(target)
@@ -62,10 +62,11 @@ class DiceLoss(nn.Module):
         assert inputs.size() == target.size(), (
             f"predict {inputs.size()} & target {target.size()} shape do not match"
         )
+        classes = list(range(self.n_classes)) if valid_classes is None else list(valid_classes)
         loss = 0.0
-        for i in range(self.n_classes):
+        for i in classes:
             loss += self._dice_loss(inputs[:, i], target[:, i]) * weight[i]
-        return loss / self.n_classes
+        return loss / len(classes)
 
 
 class MeritInterface(MERIT_Cascaded):
@@ -98,7 +99,7 @@ class MeritInterface(MERIT_Cascaded):
         self.ce_loss = CrossEntropyLoss()
         self.dice_loss = DiceLoss(n_class)
 
-    def forward(self, x, mask=None):
+    def forward(self, x, mask=None, valid_classes=None):
         if x.size()[1] == 1:
             x = self.conv(x)
 
@@ -161,11 +162,11 @@ class MeritInterface(MERIT_Cascaded):
 
         prior_loss = None
         if mask is not None:
-            prior_loss = self._mutation_loss([p1, p2, p3, p4], mask)
+            prior_loss = self._mutation_loss([p1, p2, p3, p4], mask, valid_classes)
 
         return feature_list, logits, prior_loss
 
-    def _mutation_loss(self, predictions, mask):
+    def _mutation_loss(self, predictions, mask, valid_classes=None):
         """0.3*CE + 0.7*Dice, summed over every non-empty subset of {p1,p2,p3,p4},
         subset members summed before computing the loss. Formula ported unchanged
         from MERIT's own trainer.py (the MUTATION loss)."""
@@ -175,6 +176,6 @@ class MeritInterface(MERIT_Cascaded):
             for subset in itertools.combinations(indices, r):
                 combined = sum(predictions[i] for i in subset)
                 loss_ce = self.ce_loss(combined, mask.long())
-                loss_dice = self.dice_loss(combined, mask, softmax=True)
+                loss_dice = self.dice_loss(combined, mask, softmax=True, valid_classes=valid_classes)
                 total_loss += 0.3 * loss_ce + 0.7 * loss_dice
         return total_loss

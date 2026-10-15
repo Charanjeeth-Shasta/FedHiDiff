@@ -27,6 +27,10 @@ import torch.nn.functional as F
 
 from model.hidiff_blocks.merit_interface import MeritInterface
 from utils.label_remap import remap_mask, NUM_CLASSES
+from utils.label_remap import remap_mask, NUM_CLASSES, DATASET_LABEL_MAPS
+
+def valid_classes_for(name):
+    return sorted({0, *DATASET_LABEL_MAPS[name].values()})
 
 def build_merit(config, device):
     m = config["merit"]
@@ -40,6 +44,13 @@ def build_merit(config, device):
     return model
 
 CROP_DATASETS = ("drive", "chase_db1")   # thin vessels: native-res crops, not downsampling
+DATASET_CLASSES = {
+    "synapse": list(range(9)),
+    "drive": [0, 9],
+    "chase_db1": [0, 10],
+    "kvasir_seg": [0, 11],
+    "cvc_clinicdb": [0, 12],
+}
 
 def _prepare(image, mask, dataset_name, size):
     if dataset_name in CROP_DATASETS:
@@ -58,7 +69,7 @@ def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4
                            max_steps=5000, save_every=500, warmup_steps=250,
                            accum_steps=4, grad_clip=1.0,
                            save_path="./outputs/checkpoints/merit_pretrain",
-                           log_every=25):
+                           log_every=25, latest_every=250, resume=None):
     os.makedirs(save_path, exist_ok=True)
     optimizer = AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
 
@@ -69,13 +80,20 @@ def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4
         return 0.01 + 0.99 * 0.5 * (1 + math.cos(math.pi * p))
 
     scheduler = LambdaLR(optimizer, lr_lambda)
+    loss_ema, start_step = {}, 0
+    if resume:
+        ck = torch.load(resume, map_location=device)
+        model.load_state_dict(ck["model"])
+        optimizer.load_state_dict(ck["optimizer"])
+        scheduler.load_state_dict(ck["scheduler"])
+        loss_ema, start_step = ck["loss_ema"], ck["step"]
+        print(f"resumed from {resume} at step {start_step}")
     model.train()
     img_size_s1 = model.img_size_s1
-    loss_ema = {}
     optimizer.zero_grad()
 
     for micro, batch in enumerate(dataloader):
-        if micro // accum_steps >= max_steps:
+        if start_step + micro // accum_steps >= max_steps:
             break
 
         image = batch["image"].to(device)
@@ -87,7 +105,7 @@ def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4
         image, mask = _prepare(image, mask, dataset_name, img_size_s1)
         remapped_mask = remap_mask(mask, dataset_name)
 
-        _, _, loss = model(image, mask=remapped_mask)
+        _, _, loss = model(image, mask=remapped_mask, valid_classes=DATASET_CLASSES[dataset_name])
         (loss / accum_steps).backward()
 
         prev = loss_ema.get(dataset_name, loss.item())
@@ -98,7 +116,7 @@ def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4
             optimizer.step()
             scheduler.step()
             optimizer.zero_grad()
-            step = (micro + 1) // accum_steps
+            step = start_step + (micro + 1) // accum_steps
 
             if step % log_every == 0:
                 ema_str = " ".join(f"{k}={v:.3f}" for k, v in sorted(loss_ema.items()))
@@ -107,6 +125,12 @@ def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4
                 ckpt = os.path.join(save_path, f"merit_step{step:06d}.pth")
                 torch.save(model.state_dict(), ckpt)
                 print(f"saved {ckpt}")
+            if step % latest_every == 0:
+                tmp = os.path.join(save_path, "latest.pth.tmp")
+                torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(),
+                            "scheduler": scheduler.state_dict(), "step": step,
+                            "loss_ema": loss_ema}, tmp)
+                os.replace(tmp, os.path.join(save_path, "latest.pth"))
 
     final_path = os.path.join(save_path, "merit_final.pth")
     torch.save(model.state_dict(), final_path)

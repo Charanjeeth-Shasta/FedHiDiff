@@ -168,6 +168,9 @@ def main():
     parser.add_argument("--weighting", default="sqrt", choices=["by_size", "sqrt", "uniform"])
     parser.add_argument("--min_weight", type=float, default=0.0)
     parser.add_argument("--save_path", default="./outputs/checkpoints/merit_pretrain")
+    parser.add_argument("--resume", default=None, help="latest.pth: full state (model+optimizer+scheduler+step)")
+    parser.add_argument("--init_ckpt", default=None, help="weights-only warm start with a fresh schedule")
+    parser.add_argument("--latest_every", type=int, default=250)
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -186,12 +189,13 @@ def main():
     )
 
     model = build_merit(config, device)
-
+    if args.init_ckpt:
+        model.load_state_dict(torch.load(args.init_ckpt, map_location=device))
     final_ckpt = train_merit_standalone(
         model, central_loader, device,
         lr=args.lr, max_steps=args.max_steps, save_path=args.save_path,
         accum_steps=args.accum_steps, warmup_steps=args.warmup_steps,
-        save_every=args.save_every,
+        save_every=args.save_every, latest_every=args.latest_every, resume=args.resume
     )
     print(f"MERIT pretraining done. Final checkpoint: {final_ckpt}")
 
