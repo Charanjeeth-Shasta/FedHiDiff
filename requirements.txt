@@ -19,6 +19,7 @@
 # you never import directly, because skipping one means either a silent ModuleNotFoundError later, or (numpy specifically) Kaggle's own preinstalled
 # stack quietly pulling it back to 2.x, which breaks Opacus. The old "re-assert numpy<2.0 --force-reinstall" step is gone: numpy is now only ever
 # touched once, in this one --no-deps pass, so nothing after it can bump it.
+# REQUIRES Python 3.12. These pins have no Python 3.13 wheels; on 3.13 pip falls back to source builds and fails at "Preparing metadata".
 
 torchmetrics==1.4.0.post0
 lightning-utilities==0.11.6

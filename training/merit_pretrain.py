@@ -26,10 +26,10 @@ from torch.optim.lr_scheduler import LambdaLR
 import torch.nn.functional as F
 
 from model.hidiff_blocks.merit_interface import MeritInterface
-from utils.label_remap import remap_mask, NUM_CLASSES
 from utils.label_remap import remap_mask, NUM_CLASSES, DATASET_LABEL_MAPS
 
 def valid_classes_for(name):
+    """Classes that can occur in a dataset (background + its own foreground slots)."""
     return sorted({0, *DATASET_LABEL_MAPS[name].values()})
 
 def build_merit(config, device):
@@ -44,13 +44,6 @@ def build_merit(config, device):
     return model
 
 CROP_DATASETS = ("drive", "chase_db1")   # thin vessels: native-res crops, not downsampling
-DATASET_CLASSES = {
-    "synapse": list(range(9)),
-    "drive": [0, 9],
-    "chase_db1": [0, 10],
-    "kvasir_seg": [0, 11],
-    "cvc_clinicdb": [0, 12],
-}
 
 def _prepare(image, mask, dataset_name, size):
     if dataset_name in CROP_DATASETS:
@@ -105,7 +98,7 @@ def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4
         image, mask = _prepare(image, mask, dataset_name, img_size_s1)
         remapped_mask = remap_mask(mask, dataset_name)
 
-        _, _, loss = model(image, mask=remapped_mask, valid_classes=DATASET_CLASSES[dataset_name])
+        _, _, loss = model(image, mask=remapped_mask, valid_classes=valid_classes_for(dataset_name))
         (loss / accum_steps).backward()
 
         prev = loss_ema.get(dataset_name, loss.item())

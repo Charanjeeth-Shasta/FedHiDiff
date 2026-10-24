@@ -54,6 +54,7 @@ def predict_logits(model, image, size, tiled, stride=128):
 def recalibrate_bn(model, name, cfg_dir, device, size, tiled, n_batches=40, bs=4):
     """Re-estimate BatchNorm running stats on ONE dataset's train images (BN modules only
     in train mode, so dropout/drop-path stay off)."""
+    random.seed(0)
     ds = build_dataset(name, f"{cfg_dir}/{name}.yaml", split="train")
     idx = sorted(random.sample(range(len(ds)), min(len(ds), n_batches * bs)))
     loader = DataLoader(Subset(ds, idx), batch_size=bs, shuffle=False, num_workers=0, drop_last=True)

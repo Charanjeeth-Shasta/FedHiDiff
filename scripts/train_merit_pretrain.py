@@ -121,12 +121,6 @@ DATASET_BUILDERS = {
     "synapse": _build_synapse,
 }
 
-
-def build_dataset(name, dataset_config_path, split="train"):
-    cfg = load_yaml(dataset_config_path)
-    return DATASET_BUILDERS[name](cfg, split)
-
-
 def ensure_maxvit_weights(config):
     """Copies MaxViT weights from wherever you attached them on Kaggle
     (config['merit']['pretrained_maxvit_dir']) into ./pretrained_pth/maxvit/ -
@@ -190,7 +184,8 @@ def main():
 
     model = build_merit(config, device)
     if args.init_ckpt:
-        model.load_state_dict(torch.load(args.init_ckpt, map_location=device))
+        sd = torch.load(args.init_ckpt, map_location=device)
+        model.load_state_dict(sd.get("model", sd))
     final_ckpt = train_merit_standalone(
         model, central_loader, device,
         lr=args.lr, max_steps=args.max_steps, save_path=args.save_path,
