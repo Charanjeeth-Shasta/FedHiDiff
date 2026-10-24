@@ -27,6 +27,7 @@ import torch.nn.functional as F
 
 from model.hidiff_blocks.merit_interface import MeritInterface
 from utils.label_remap import remap_mask, NUM_CLASSES, DATASET_LABEL_MAPS
+from utils.safe_io import safe_save, require_free_gb
 
 def valid_classes_for(name):
     """Classes that can occur in a dataset (background + its own foreground slots)."""
@@ -62,8 +63,12 @@ def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4
                            max_steps=5000, save_every=500, warmup_steps=250,
                            accum_steps=4, grad_clip=1.0,
                            save_path="./outputs/checkpoints/merit_pretrain",
-                           log_every=25, latest_every=250, resume=None):
+                           log_every=25, latest_every=1000, resume=None):
     os.makedirs(save_path, exist_ok=True)
+    stale = os.path.join(save_path, "latest.pth.tmp")
+    if os.path.exists(stale):
+        os.remove(stale)
+    require_free_gb(save_path, 8.0)
     optimizer = AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
 
     def lr_lambda(s):
@@ -116,15 +121,14 @@ def train_merit_standalone(model, dataloader, device, lr=1e-4, weight_decay=1e-4
                 print(f"step {step}/{max_steps} lr {scheduler.get_last_lr()[0]:.2e} ema: {ema_str}")
             if step % save_every == 0:
                 ckpt = os.path.join(save_path, f"merit_step{step:06d}.pth")
-                torch.save(model.state_dict(), ckpt)
+                safe_save(model.state_dict(), ckpt, need_gb=1.0)
                 print(f"saved {ckpt}")
             if step % latest_every == 0:
-                tmp = os.path.join(save_path, "latest.pth.tmp")
-                torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(),
-                            "scheduler": scheduler.state_dict(), "step": step,
-                            "loss_ema": loss_ema}, tmp)
-                os.replace(tmp, os.path.join(save_path, "latest.pth"))
+                safe_save({"model": model.state_dict(), "optimizer": optimizer.state_dict(),
+                           "scheduler": scheduler.state_dict(), "step": step,
+                           "loss_ema": loss_ema},
+                          os.path.join(save_path, "latest.pth"), need_gb=4.0)
 
     final_path = os.path.join(save_path, "merit_final.pth")
-    torch.save(model.state_dict(), final_path)
+    safe_save(model.state_dict(), final_path, need_gb=1.0)
     return final_path

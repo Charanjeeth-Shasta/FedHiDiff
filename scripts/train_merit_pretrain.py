@@ -164,7 +164,7 @@ def main():
     parser.add_argument("--save_path", default="./outputs/checkpoints/merit_pretrain")
     parser.add_argument("--resume", default=None, help="latest.pth: full state (model+optimizer+scheduler+step)")
     parser.add_argument("--init_ckpt", default=None, help="weights-only warm start with a fresh schedule")
-    parser.add_argument("--latest_every", type=int, default=250)
+    parser.add_argument("--latest_every", type=int, default=1000)
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
