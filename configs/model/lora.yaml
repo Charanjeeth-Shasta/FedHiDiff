@@ -1,7 +1,7 @@
-# Per-client LoRA adapter config — PLACEHOLDER, filled in Phase 3.
 lora:
-  status: TODO_PHASE_3
-  rank: null
-  alpha: null
-  target_modules: null       # which backbone layers get adapters
-  per_client: true           # one adapter set per simulated client
+  r: 8
+  alpha: 16
+  dropout: 0.0
+  include_conv: true      # only matches out_head1..4 (1x1 convs) via the regex below
+  train_bn: false         # set true for the FedBN arm (BN affine local + trainable)
+  target_regex: '(attn_block|attn_grid)\.(attn\.(qkv|proj)|mlp\.(fc1|fc2))$|^out_head[1-4]$'
