@@ -165,6 +165,8 @@ def main():
     parser.add_argument("--resume", default=None, help="latest.pth: full state (model+optimizer+scheduler+step)")
     parser.add_argument("--init_ckpt", default=None, help="weights-only warm start with a fresh schedule")
     parser.add_argument("--latest_every", type=int, default=1000)
+    parser.add_argument("--exclude", nargs="*", default=[], help="datasets held out of pretraining")
+
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -175,7 +177,7 @@ def main():
     datasets = {
     name: build_dataset(name, f"{args.dataset_config_dir}/{name}.yaml", split="train",
                         augment=not args.no_augment)
-    for name in DATASET_BUILDERS
+    for name in DATASET_BUILDERS if name not in args.exclude
     }
     central_loader = CentralDataLoader(
         datasets, batch_size=args.batch_size, num_workers=args.num_workers,
