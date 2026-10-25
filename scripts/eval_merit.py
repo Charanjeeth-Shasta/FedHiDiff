@@ -124,6 +124,8 @@ def main():
     ap.add_argument("--datasets", nargs="*", default=list(DATASET_BUILDERS))
     ap.add_argument("--backbone_config", default="configs/model/hidiff_backbone.yaml")
     ap.add_argument("--dataset_config_dir", default="configs/datasets")
+    ap.add_argument("--lora_adapter", default=None)
+    ap.add_argument("--lora_config", default="configs/model/lora.yaml")
     args = ap.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -132,6 +134,12 @@ def main():
     model = build_merit(config, device)
     sd = torch.load(args.ckpt, map_location=device)
     model.load_state_dict(sd.get("model", sd))
+    if args.lora_adapter:
+        from model.lora.lora_layers import inject_lora, load_lora_state_dict
+        lc = load_yaml(args.lora_config)["lora"]
+        inject_lora(model, lc["target_regex"], r=lc["r"], alpha=lc["alpha"], dropout=0.0,
+                    include_conv=lc["include_conv"])
+        load_lora_state_dict(model, torch.load(args.lora_adapter, map_location=device))
     model.eval()
     size = tuple(config["merit"]["img_size_s1"])
 
