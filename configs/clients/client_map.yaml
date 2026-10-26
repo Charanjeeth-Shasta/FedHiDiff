@@ -1,48 +1,19 @@
-# Size-aware client map — locked decision: ~19 simulated clients across the 6
-# datasets, non-uniform (larger datasets get more clients, not an equal split).
-#
-# Only DRIVE is filled in for Phase 0/1. The other 5 are TODO until their loaders
-# land in Phase 1 and we know exact usable sample counts (BraTS/Synapse counts
-# depend on the axial-slicing yield, not raw volume count).
-#
-# ASSUMPTION FLAGGED FOR CONFIRMATION: DRIVE's 16 local-train images are split
-# into 2 clients of 8 images each below. This is a proposal, not yet locked —
-# confirm before Phase 4 (federated orchestration) depends on it.
+n_clients: 4
+client_ids: [c0, c1, c2, c3]
+datasets: [drive, chase_db1, kvasir_seg, cvc_clinicdb, synapse]
 
-total_target_clients: 19
-
-clients:
-  drive:
-    n_clients: 2
-    split_strategy: iid_random   # no natural site/hospital boundary in DRIVE to split on
-    samples_per_client: [8, 8]   # sums to the 16 local-train images (4 held out for val)
-    client_ids: [drive_c0, drive_c1]
-
-  chase_db1:
-    n_clients: null              # TODO_PHASE_1
-    status: TODO
-
-  kvasir_seg:
-    n_clients: null              # TODO_PHASE_1
-    status: TODO
-
-  cvc_clinicdb:
-    n_clients: null              # TODO_PHASE_1
-    status: TODO
-
-  brats2024_gli:
-    n_clients: null              # TODO_PHASE_1 — depends on axial-slice yield per patient
-    status: TODO
-
-  synapse:
-    n_clients: null              # TODO_PHASE_1 — depends on axial-slice yield per patient
-    status: TODO
+partition:
+  regime: dirichlet        # headline; "equal" is the IID control
+  alpha: 0.5               # Dir(alpha) over the 4 clients, drawn independently per dataset
+  seed: 0
+  min_cases:               # floor per client per dataset (largest-remainder allocation above it)
+    drive: 2
+    chase_db1: 2
+    synapse: 2
+    kvasir_seg: 10
+    cvc_clinicdb: 10
 
 client_groups:
-  # Maps client_group tags (used in dataset configs) to modality family —
-  # relevant for FedBN, which keeps BatchNorm stats local per-client but
-  # aggregation/analysis is often reported grouped by modality family.
   fundus_vessel: [drive, chase_db1]
   endoscopy_polyp: [kvasir_seg, cvc_clinicdb]
-  mri_brain_tumor: [brats2024_gli]
   ct_abdominal: [synapse]

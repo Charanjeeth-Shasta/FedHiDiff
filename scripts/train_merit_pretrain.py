@@ -35,11 +35,26 @@ def load_yaml(path):
 def _scan_ids(images_dir):
     return sorted(os.path.splitext(f)[0] for f in os.listdir(images_dir))
 
+def default_case_ids(name, cfg, split="train"):
+    """Case ids exactly as the builders always derived them (single source of truth)."""
+    d = cfg["dataset"]
+    if name in ("drive", "chase_db1"):
+        return list(d["split"]["train_case_ids" if split == "train" else "val_case_ids"])
+    if name == "synapse":
+        return list(d["split"]["train_case_ids" if split == "train" else "test_case_ids"])
+    from utils.splits import seeded_random_split
+    images_dir = os.path.join(d["source"]["root"], d["structure"]["images_dir"])
+    train_ids, val_ids = seeded_random_split(
+        _scan_ids(images_dir), seed=d["split"]["seed"], train_ratio=d["split"]["train_ratio"]
+    )
+    return train_ids if split == "train" else val_ids
 
-def _build_drive(cfg, split):
+
+def _build_drive(cfg, split, case_ids=None):
     from fedhidiff_data.drive_dataset import DriveDataset
     d = cfg["dataset"]
-    case_ids = d["split"]["train_case_ids"] if split == "train" else d["split"]["val_case_ids"]
+    if case_ids is None:
+        case_ids = default_case_ids("drive", cfg, split)
     return DriveDataset(
         root=d["source"]["root"],
         split=split,
@@ -49,10 +64,11 @@ def _build_drive(cfg, split):
     )
 
 
-def _build_chase_db1(cfg, split):
+def _build_chase_db1(cfg, split, case_ids=None):
     from fedhidiff_data.chase_db1_dataset import CHASEDB1Dataset
     d = cfg["dataset"]
-    case_ids = d["split"]["train_case_ids"] if split == "train" else d["split"]["val_case_ids"]
+    if case_ids is None:
+        case_ids = default_case_ids("chase_db1", cfg, split)
     return CHASEDB1Dataset(
         root=d["source"]["root"],
         split=split,
@@ -61,16 +77,11 @@ def _build_chase_db1(cfg, split):
     )
 
 
-def _build_kvasir_seg(cfg, split):
+def _build_kvasir_seg(cfg, split, case_ids=None):
     from fedhidiff_data.kvasir_seg_dataset import KvasirSEGDataset
-    from utils.splits import seeded_random_split
     d = cfg["dataset"]
-    images_dir = os.path.join(d["source"]["root"], d["structure"]["images_dir"])
-    all_ids = _scan_ids(images_dir)
-    train_ids, val_ids = seeded_random_split(
-        all_ids, seed=d["split"]["seed"], train_ratio=d["split"]["train_ratio"]
-    )
-    case_ids = train_ids if split == "train" else val_ids
+    if case_ids is None:
+        case_ids = default_case_ids("kvasir_seg", cfg, split)
     return KvasirSEGDataset(
         root=d["source"]["root"],
         split=split,
@@ -79,16 +90,11 @@ def _build_kvasir_seg(cfg, split):
     )
 
 
-def _build_cvc_clinicdb(cfg, split):
+def _build_cvc_clinicdb(cfg, split, case_ids=None):
     from fedhidiff_data.cvc_clinicdb_dataset import CVCClinicDBDataset
-    from utils.splits import seeded_random_split
     d = cfg["dataset"]
-    images_dir = os.path.join(d["source"]["root"], d["structure"]["images_dir"])
-    all_ids = _scan_ids(images_dir)
-    train_ids, val_ids = seeded_random_split(
-        all_ids, seed=d["split"]["seed"], train_ratio=d["split"]["train_ratio"]
-    )
-    case_ids = train_ids if split == "train" else val_ids
+    if case_ids is None:
+        case_ids = default_case_ids("cvc_clinicdb", cfg, split)
     return CVCClinicDBDataset(
         root=d["source"]["root"],
         split=split,
@@ -98,13 +104,13 @@ def _build_cvc_clinicdb(cfg, split):
     )
 
 
-def _build_synapse(cfg, split):
+def _build_synapse(cfg, split, case_ids=None):
     from fedhidiff_data.synapse_dataset import SynapseDataset
     d = cfg["dataset"]
-    # SynapseDataset itself uses train/test, not train/val - the "val" case
-    # here maps to its held-out test set
+    # SynapseDataset uses train/test internally; our "val" maps to its held-out test set
     internal_split = "train" if split == "train" else "test"
-    case_ids = d["split"]["train_case_ids"] if split == "train" else d["split"]["test_case_ids"]
+    if case_ids is None:
+        case_ids = default_case_ids("synapse", cfg, split)
     return SynapseDataset(
         root=d["source"]["root"],
         split=internal_split,
@@ -136,9 +142,9 @@ def ensure_maxvit_weights(config):
         if not os.path.exists(dst):
             shutil.copy(src, dst)
 
-def build_dataset(name, dataset_config_path, split="train", augment=False):
+def build_dataset(name, dataset_config_path, split="train", augment=False, case_ids=None):
     cfg = load_yaml(dataset_config_path)
-    ds = DATASET_BUILDERS[name](cfg, split)
+    ds = DATASET_BUILDERS[name](cfg, split, case_ids)
     if augment and split == "train":
         if hasattr(ds, "transform"):
             ds.transform = make_transform(name)
