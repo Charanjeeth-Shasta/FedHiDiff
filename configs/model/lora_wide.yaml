@@ -1,0 +1,7 @@
+lora:
+  r: 8
+  alpha: 16
+  dropout: 0.0
+  include_conv: true
+  train_bn: false
+  target_regex: '(attn_block|attn_grid)\.(attn\.(qkv|proj)|mlp\.(fc1|fc2))$|\.conv\.(mlp\.(fc1|fc2)|conv1_1x1|conv3_1x1|shortcut\.expand)$|^decoder\.|^out_head[1-4]$'
