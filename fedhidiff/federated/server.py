@@ -11,6 +11,7 @@ from torch.utils.data import DataLoader
 from fedhidiff.federated.client import is_bn_key, restore_bn
 from scripts.eval_merit import counts, dice_per_class, fg_channels, predict_logits
 from scripts.train_merit_pretrain import build_dataset
+from training.merit_pretrain import CROP_DATASETS
 from utils.label_remap import remap_mask
 
 
@@ -36,7 +37,7 @@ def eval_dataset(model, name, ds, device, size, bs=4):
     for batch in loader:
         img = batch["image"].to(device)
         gt = remap_mask(batch["mask"].to(device), name)
-        logits = predict_logits(model, img, size, False)
+        logits = predict_logits(model, img, size, name in CROP_DATASETS)
         pred = allowed[logits[:, allowed].argmax(1)]
         for b, cid in enumerate(batch["case_id"]):
             key = cid.rsplit("_", 1)[0] if is_vol else cid

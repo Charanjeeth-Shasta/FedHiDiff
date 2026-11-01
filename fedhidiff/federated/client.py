@@ -20,7 +20,7 @@ from fedhidiff_data.central_dataloader import CentralDataLoader
 from model.lora.lora_layers import load_lora_state_dict
 from scripts.train_merit_pretrain import build_dataset
 from training.lora_finetune import adapter_state
-from training.merit_pretrain import _prepare, valid_classes_for
+from training.merit_pretrain import CROP_DATASETS, _prepare, valid_classes_for
 from utils.label_remap import remap_mask
 
 _BN = nn.modules.batchnorm._BatchNorm
@@ -143,13 +143,17 @@ class Client:
 
     def recalibrate_bn(self, model, name, device, size, n_batches=40, bs=4):
         """Re-estimate BN running stats IN PLACE on this client's un-augmented train shard of
-        one dataset. Returns a token; call restore_bn(token) after evaluating."""
+        one dataset (random native-res crops for vessel sets, like training). Returns a token;
+        call restore_bn(token) after evaluating."""
+        tiled = name in CROP_DATASETS
         ds = build_dataset(name, f"{self.cfg_dir}/{name}.yaml", split="train",
                            augment=False, case_ids=self.shard[name])
         bs = min(bs, len(ds))
         idx = sorted(random.Random(0).sample(range(len(ds)), min(len(ds), n_batches * bs)))
         loader = DataLoader(Subset(ds, idx), batch_size=bs, shuffle=False, num_workers=0,
                             drop_last=len(idx) > bs)
+        reps = min(20, max(1, (n_batches * bs) // len(idx))) if tiled else 1
+        rng = random.Random(0)
         bns = [m for m in model.modules() if isinstance(m, _BN) and m.running_mean is not None]
         token = [(m, m.running_mean.clone(), m.running_var.clone(),
                   m.num_batches_tracked.clone(), m.momentum) for m in bns]
@@ -159,12 +163,18 @@ class Client:
             m.momentum = None
             m.train()
         with torch.no_grad():
-            for b in loader:
-                img = F.interpolate(b["image"].to(device), size=size, mode="bilinear",
-                                    align_corners=False)
-                model(img.contiguous())
-                if hasattr(ds, "_volume_cache") and len(ds._volume_cache) > 2:
-                    ds._volume_cache.clear()
+            for _ in range(reps):
+                for b in loader:
+                    img = b["image"].to(device)
+                    if tiled:
+                        t = rng.randint(0, img.shape[2] - size[0])
+                        l = rng.randint(0, img.shape[3] - size[1])
+                        img = img[:, :, t:t + size[0], l:l + size[1]]
+                    else:
+                        img = F.interpolate(img, size=size, mode="bilinear", align_corners=False)
+                    model(img.contiguous())
+                    if hasattr(ds, "_volume_cache") and len(ds._volume_cache) > 2:
+                        ds._volume_cache.clear()
         for m in bns:
             m.eval()
         return token
