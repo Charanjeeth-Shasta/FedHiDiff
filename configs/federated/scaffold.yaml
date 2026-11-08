@@ -1,8 +1,11 @@
-# SCAFFOLD config — PLACEHOLDER, filled in Phase 4.
-# Locked decision: SCAFFOLD is scoped to the NON-PRIVATE arm only — it is not
-# combined with DP-SGD (control-variate variance-reduction interacts badly
-# with per-sample gradient clipping/noising).
+# SCAFFOLD config - Phase 4 (done). Scoped to the NON-PRIVATE arm only; not combined with
+# DP-SGD (control-variate variance reduction interacts badly with per-sample clipping/noise).
 scaffold:
-  status: TODO_PHASE_4
+  status: DONE_PHASE_4
   applies_to: non_private_arm_only
-  control_variate_update: null
+  base: fedbn
+  correction_keys: lora_only
+  control_variate_update: mean_raw_gradient_over_local_steps
+  server_update: c_plus_sample_weighted_mean_of_delta_ci
+  aggregation_weights: sample_weighted
+  optimizer: adamw
