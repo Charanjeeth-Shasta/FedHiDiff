@@ -3,6 +3,7 @@
 One shared model lives on the GPU; a Client owns only its data shard, its last adapter
 (LoRA + BN affine, on CPU) and bookkeeping. BN running stats are never exchanged
 (training uses batch stats; eval recalibrates per dataset on the client's own shard).
+Modes: fedavg | fedbn | local | scaffold (fedbn + SCAFFOLD control variates on LoRA tensors).
 """
 import contextlib
 import copy
@@ -71,6 +72,7 @@ class Client:
         self.step = 0            # cumulative optimizer steps -> global LR schedule
         self.private = None      # last full adapter (LoRA + BN affine) this client produced
         self.opt_state = None
+        self.c_i = None          # SCAFFOLD client control variate (LoRA keys, CPU)
 
     def _lr(self, s):
         if s < self.warmup:
@@ -81,7 +83,7 @@ class Client:
     def _load(self, model, global_adapter, mode):
         if mode == "fedavg":
             ad = global_adapter
-        elif mode == "fedbn":      # global LoRA + this client's own BN affine
+        elif mode in ("fedbn", "scaffold"):   # global LoRA + this client's own BN affine
             ad = dict(global_adapter)
             if self.private is not None:
                 ad.update({k: v for k, v in self.private.items() if is_bn_key(k)})
@@ -91,12 +93,33 @@ class Client:
             raise ValueError(f"unknown mode: {mode}")
         load_lora_state_dict(model, ad)
 
-    def local_train(self, model, device, global_adapter, steps, mode, grad_hook=None, grad_clip=1.0):
+    def local_train(self, model, device, global_adapter, steps, mode, grad_hook=None,
+                    grad_clip=1.0, c_global=None):
         """Run `steps` optimizer steps (each = accum_steps micro-batches). grad_hook(params) is
-        called after backward, before clipping (SCAFFOLD correction goes there)."""
+        called after backward, before clipping. mode='scaffold' installs its own hook:
+        g <- g - c_i + c on LoRA tensors, and c_i_new = mean raw gradient over the local steps."""
         self._load(model, global_adapter, mode)
         model.train()
-        params = [p for p in model.parameters() if p.requires_grad]
+        named = [(n, p) for n, p in model.named_parameters() if p.requires_grad]
+        names = [n for n, _ in named]
+        params = [p for _, p in named]
+
+        g_sum = None
+        if mode == "scaffold":
+            assert c_global is not None, "scaffold needs c_global"
+            miss = [k for k in c_global if k not in set(names)]
+            assert not miss, f"control-variate keys not trainable params: {miss[:3]}"
+            if self.c_i is None:
+                self.c_i = {k: torch.zeros_like(v) for k, v in c_global.items()}
+            corr = {k: (c_global[k] - self.c_i[k]).to(device) for k in c_global}
+            g_sum = {k: torch.zeros_like(v, device=device) for k, v in c_global.items()}
+
+            def grad_hook(ps):
+                for n, p in zip(names, ps):
+                    if n in corr and p.grad is not None:
+                        g_sum[n].add_(p.grad)      # raw gradient, before correction
+                        p.grad.add_(corr[n])       # g - c_i + c
+
         opt = AdamW(params, lr=self.lr, weight_decay=self.wd)
         if self.persist_opt and self.opt_state is not None:
             opt.load_state_dict(self.opt_state)
@@ -139,7 +162,12 @@ class Client:
         self.private = out
         if self.persist_opt:
             self.opt_state = _opt_cpu(opt.state_dict())
-        return {"adapter": out, "n": sum(self.n_samples.values()), "loss": ema, "steps": done}
+        res = {"adapter": out, "n": sum(self.n_samples.values()), "loss": ema, "steps": done}
+        if mode == "scaffold":
+            new_ci = {k: (v / max(done, 1)).cpu() for k, v in g_sum.items()}
+            res["dc"] = {k: new_ci[k] - self.c_i[k] for k in new_ci}
+            self.c_i = new_ci
+        return res
 
     def recalibrate_bn(self, model, name, device, size, n_batches=40, bs=4):
         """Re-estimate BN running stats IN PLACE on this client's un-augmented train shard of

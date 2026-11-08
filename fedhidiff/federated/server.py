@@ -1,5 +1,6 @@
 """fedhidiff/federated/server.py - Phase 4.3: aggregation, round loop, per-client evaluation."""
 import json
+import math
 import os
 import time
 from collections import defaultdict
@@ -16,14 +17,21 @@ from utils.label_remap import remap_mask
 
 
 def aggregate(results, mode):
-    """Sample-weighted mean. fedavg: LoRA + BN affine. fedbn: LoRA only (BN affine stays local)."""
+    """Sample-weighted mean. fedavg: LoRA + BN affine. fedbn/scaffold: LoRA only (BN affine stays local)."""
     tot = sum(r["n"] for r in results)
     out = {}
     for k in results[0]["adapter"]:
-        if mode == "fedbn" and is_bn_key(k):
+        if mode in ("fedbn", "scaffold") and is_bn_key(k):
             continue
         out[k] = sum(r["adapter"][k].float() * (r["n"] / tot) for r in results)
     return out
+
+
+def update_c_global(c_global, results):
+    """c <- c + sum_i w_i (c_i_new - c_i_old)  (w_i = n_i / N); keeps c = weighted mean of c_i."""
+    tot = sum(r["n"] for r in results)
+    for k in c_global:
+        c_global[k] = c_global[k] + sum(r["dc"][k] * (r["n"] / tot) for r in results)
 
 
 @torch.no_grad()
@@ -89,32 +97,48 @@ def run_federated(model, clients, device, mode, rounds, local_steps, out_dir, ev
     log_path = os.path.join(out_dir, "log.jsonl")
     start, val_cache = 0, {}
 
+    c_global = None
+    if mode == "scaffold":
+        c_global = {k: torch.zeros_like(v) for k, v in global_adapter.items() if not is_bn_key(k)}
+
     if resume and os.path.exists(state_path):
         st = torch.load(state_path, map_location="cpu")
         global_adapter, start = st["global"], st["round"]
         for c in clients:
             c.private, c.step = st["private"][c.cid], st["steps"][c.cid]
+        if mode == "scaffold":
+            c_global = st["c_global"]
+            for c in clients:
+                c.c_i = st["c_i"][c.cid]
         print(f"resumed from round {start}")
 
     for r in range(start, rounds):
         t0 = time.time()
         results = []
         for c in clients:
-            out = c.local_train(model, device, global_adapter, local_steps, mode)
+            out = c.local_train(model, device, global_adapter, local_steps, mode, c_global=c_global)
             results.append(out)
             print(f"[r{r + 1}/{rounds}] {c.cid} n={out['n']} "
                   f"loss={ {k: round(v, 3) for k, v in out['loss'].items()} }", flush=True)
         if mode != "local":
             global_adapter.update(aggregate(results, mode))
+        if mode == "scaffold":
+            update_c_global(c_global, results)
 
+        state = {"round": r + 1, "global": global_adapter,
+                 "private": {c.cid: c.private for c in clients},
+                 "steps": {c.cid: c.step for c in clients}}
+        if mode == "scaffold":
+            state["c_global"] = c_global
+            state["c_i"] = {c.cid: c.c_i for c in clients}
         tmp = state_path + ".tmp"
-        torch.save({"round": r + 1, "global": global_adapter,
-                    "private": {c.cid: c.private for c in clients},
-                    "steps": {c.cid: c.step for c in clients}}, tmp)
+        torch.save(state, tmp)
         os.replace(tmp, state_path)
 
         rec = {"round": r + 1, "mode": mode, "train_s": round(time.time() - t0, 1),
                "loss": {c.cid: res["loss"] for c, res in zip(clients, results)}}
+        if mode == "scaffold":
+            rec["c_norm"] = math.sqrt(sum(float(v.double().pow(2).sum()) for v in c_global.values()))
         if (r + 1) % eval_every == 0 or r + 1 == rounds:
             t1 = time.time()
             res = eval_clients(model, clients, global_adapter, mode, device, cfg_dir,

@@ -18,7 +18,7 @@ from training.merit_pretrain import build_merit
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", required=True, choices=["fedavg", "fedbn", "local"])
+    ap.add_argument("--mode", required=True, choices=["fedavg", "fedbn", "local", "scaffold"])
     ap.add_argument("--regime", default="dirichlet", choices=["dirichlet", "equal"])
     ap.add_argument("--alpha", type=float, default=0.5)
     ap.add_argument("--seed", type=int, default=0)
