@@ -1,16 +1,24 @@
-# Asymmetric DP-SGD config — PLACEHOLDER, filled in Phase 5.
-# Locked decision: formal (epsilon, delta)-DP via Opacus on the BACKBONE only;
-# LoRA adapters get empirical memorization auditing instead of formal DP
-# (rank is too low / updates too small for standard DP-SGD accounting to be
-# meaningful there — audited empirically instead).
+# Asymmetric DP config (Phase 5). Design approved 2026-11-23.
+# Formal (eps, delta)-DP on the SHARED LoRA adapter (FedBN mode) via manual per-sample
+# clipping + Gaussian noise; Opacus is used for the accountant only.
+# BN affine stays local (never released); empirical memorization audit on top.
 dp_sgd:
-  status: TODO_PHASE_5
-  backbone:
-    mechanism: opacus_dp_sgd
-    target_epsilon: null      # swept for the Dice-vs-epsilon curve
-    target_delta: null
-    max_grad_norm: null
-    noise_multiplier: null    # derived from epsilon/delta/steps via Opacus accountant
-  lora:
-    mechanism: empirical_memorization_audit
-    formal_dp: false
+  status: ACTIVE
+  mode: fedbn
+  unit: sample               # slices of one Synapse volume are correlated: state as limitation
+  accountant: rdp
+  target_delta: 1.0e-5
+  epsilons: [1, 3, 8]        # eps=inf is a separate control: clip, no noise
+  max_grad_norm: 1.0         # per-sample L2 clip over all trainable params
+  expected_batch: 8          # q = expected_batch / N_client (Poisson sampling)
+  sampling: poisson
+  rounds: 10
+  local_steps: 100
+  bn: frozen_stage2_stats    # BN in eval mode during DP training
+  noise: per_client_calibrated   # every client meets the same (eps, delta)
+  clipping: manual_microbatch
+  excluded: [scaffold]
+  threat_model_note: central stage-2 backbone is pretrained without DP and is outside the guarantee
+audit:
+  method: loss_mia           # train shard vs val, AUC + bootstrap CI
+  datasets: [kvasir_seg, cvc_clinicdb, synapse]
