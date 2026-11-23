@@ -31,6 +31,10 @@ def main():
     ap.add_argument("--out_dir", default="/kaggle/working/outputs/fl")
     ap.add_argument("--tag", default=None)
     ap.add_argument("--no_resume", action="store_true")
+    ap.add_argument("--dp_eps", default=None, help="float, or 'inf' = clip without noise; omit = non-DP")
+    ap.add_argument("--dp_clip", type=float, default=1.0)
+    ap.add_argument("--dp_batch", type=int, default=8)
+    ap.add_argument("--dp_delta", type=float, default=1e-5)
     ap.add_argument("--init_ckpt", default=None)
     ap.add_argument("--ckpt_root", default=NOSYN)
     ap.add_argument("--lora_config", default="configs/model/lora_wide.yaml")
@@ -38,7 +42,7 @@ def main():
     ap.add_argument("--dataset_config_dir", default="configs/datasets")
     a = ap.parse_args()
 
-    tag = a.tag or f"{a.mode}_{a.regime}" + (f"_a{a.alpha}" if a.regime == "dirichlet" else "") + f"_s{a.seed}"
+    tag = a.tag or (f"dp_eps{a.dp_eps}_" if a.dp_eps is not None else "") + f"{a.mode}_{a.regime}" + (f"_a{a.alpha}" if a.regime == "dirichlet" else "") + f"_s{a.seed}"
     out_dir = os.path.join(a.out_dir, tag)
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "args.json"), "w") as f:
@@ -63,9 +67,18 @@ def main():
                                  regime=a.regime, alpha=a.alpha, seed=a.seed)
     print("partition:", ppath)
     total_steps = a.rounds * a.local_steps
-    clients = [Client(cid, part[cid], a.dataset_config_dir, lr=a.lr, total_steps=total_steps,
-                      num_workers=a.num_workers, seed=a.seed * 10 + i)
-               for i, cid in enumerate(part)]
+    if a.dp_eps is not None:
+        assert a.mode == "fedbn", "DP arm is FedBN only"
+        from fedhidiff.privacy.dp_client import DPClient
+        eps = float("inf") if a.dp_eps == "inf" else float(a.dp_eps)
+        clients = [DPClient(cid, part[cid], a.dataset_config_dir, lr=a.lr, total_steps=total_steps,
+                            num_workers=a.num_workers, seed=a.seed * 10 + i,
+                            dp_eps=eps, dp_delta=a.dp_delta, dp_clip=a.dp_clip, dp_batch=a.dp_batch)
+                   for i, cid in enumerate(part)]
+    else:
+        clients = [Client(cid, part[cid], a.dataset_config_dir, lr=a.lr, total_steps=total_steps,
+                          num_workers=a.num_workers, seed=a.seed * 10 + i)
+                   for i, cid in enumerate(part)]
     for c in clients:
         print(c.cid, c.n_samples)
 

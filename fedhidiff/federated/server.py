@@ -137,6 +137,8 @@ def run_federated(model, clients, device, mode, rounds, local_steps, out_dir, ev
 
         rec = {"round": r + 1, "mode": mode, "train_s": round(time.time() - t0, 1),
                "loss": {c.cid: res["loss"] for c, res in zip(clients, results)}}
+        if results and "dp" in results[0]:
+            rec["dp"] = {c.cid: r_["dp"] for c, r_ in zip(clients, results)}
         if mode == "scaffold":
             rec["c_norm"] = math.sqrt(sum(float(v.double().pow(2).sum()) for v in c_global.values()))
         if (r + 1) % eval_every == 0 or r + 1 == rounds:
