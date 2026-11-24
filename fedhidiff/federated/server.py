@@ -96,7 +96,7 @@ def _print_table(summ, names, tag):
 
 
 def run_federated(model, clients, device, mode, rounds, local_steps, out_dir, eval_every,
-                  eval_names, cfg_dir, global_adapter, resume=True):
+                  eval_names, cfg_dir, global_adapter, resume=True, eval_recal=True):
     os.makedirs(out_dir, exist_ok=True)
     state_path = os.path.join(out_dir, "state.pth")
     log_path = os.path.join(out_dir, "log.jsonl")
@@ -149,7 +149,7 @@ def run_federated(model, clients, device, mode, rounds, local_steps, out_dir, ev
         if (r + 1) % eval_every == 0 or r + 1 == rounds:
             t1 = time.time()
             res = eval_clients(model, clients, global_adapter, mode, device, cfg_dir,
-                               eval_names, val_cache)
+                               eval_names, val_cache, recal=eval_recal)
             summ = summarize(res, eval_names)
             rec.update({"eval_per_client": res, "eval": summ, "eval_s": round(time.time() - t1, 1)})
             _print_table(summ, eval_names, f"{mode} r{r + 1}")

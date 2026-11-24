@@ -27,6 +27,8 @@ def main():
     ap.add_argument("--eval_every", type=int, default=4)
     ap.add_argument("--eval_datasets", nargs="+", default=list(DATASET_BUILDERS))
     ap.add_argument("--lr", type=float, default=5e-4)
+    ap.add_argument("--warmup", type=int, default=20)
+    ap.add_argument("--no_recal", action="store_true", help="eval with the model's BN running stats (no recalibration)")
     ap.add_argument("--num_workers", type=int, default=2)
     ap.add_argument("--out_dir", default="/kaggle/working/outputs/fl")
     ap.add_argument("--tag", default=None)
@@ -72,19 +74,20 @@ def main():
         from fedhidiff.privacy.dp_client import DPClient
         eps = float("inf") if a.dp_eps == "inf" else float(a.dp_eps)
         clients = [DPClient(cid, part[cid], a.dataset_config_dir, lr=a.lr, total_steps=total_steps,
-                            num_workers=a.num_workers, seed=a.seed * 10 + i,
+                            warmup_steps=a.warmup, num_workers=a.num_workers, seed=a.seed * 10 + i,
                             dp_eps=eps, dp_delta=a.dp_delta, dp_clip=a.dp_clip, dp_batch=a.dp_batch)
                    for i, cid in enumerate(part)]
     else:
         clients = [Client(cid, part[cid], a.dataset_config_dir, lr=a.lr, total_steps=total_steps,
-                          num_workers=a.num_workers, seed=a.seed * 10 + i)
+                          warmup_steps=a.warmup, num_workers=a.num_workers, seed=a.seed * 10 + i)
                    for i, cid in enumerate(part)]
     for c in clients:
         print(c.cid, c.n_samples)
 
     g0 = adapter_state(model, include_bn=True)
     run_federated(model, clients, dev, a.mode, a.rounds, a.local_steps, out_dir, a.eval_every,
-                  a.eval_datasets, a.dataset_config_dir, g0, resume=not a.no_resume)
+                  a.eval_datasets, a.dataset_config_dir, g0, resume=not a.no_resume,
+                  eval_recal=not a.no_recal)
     print("done:", out_dir)
 
 
