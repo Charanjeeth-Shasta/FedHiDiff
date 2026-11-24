@@ -56,9 +56,10 @@ def eval_dataset(model, name, ds, device, size, bs=4):
     return float(np.nanmean(np.nanmean(D, axis=0)))
 
 
-def eval_clients(model, clients, global_adapter, mode, device, cfg_dir, names, val_cache):
-    """Each client's model (per mode) on the shared val sets, with BN recalibrated on that
-    client's own train shard of the dataset being evaluated."""
+def eval_clients(model, clients, global_adapter, mode, device, cfg_dir, names, val_cache, recal=True):
+    """Each client's model (per mode) on the shared val sets. recal=True: BN recalibrated on that
+    client's own train shard of the dataset being evaluated. recal=False: use the BN running stats
+    currently in the model (no data-dependent statistics)."""
     size = tuple(model.img_size_s1)
     res = {}
     for c in clients:
@@ -69,9 +70,13 @@ def eval_clients(model, clients, global_adapter, mode, device, cfg_dir, names, v
                 continue
             if n not in val_cache:
                 val_cache[n] = build_dataset(n, f"{cfg_dir}/{n}.yaml", split="val")
-            tok = c.recalibrate_bn(model, n, device, size)
+            if recal:
+                tok = c.recalibrate_bn(model, n, device, size)
+            else:
+                model.eval()
             res[c.cid][n] = eval_dataset(model, n, val_cache[n], device, size)
-            restore_bn(tok)
+            if recal:
+                restore_bn(tok)
     return res
 
 

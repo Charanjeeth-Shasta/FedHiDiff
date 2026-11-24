@@ -1,4 +1,5 @@
-"""Re-evaluate saved FL arms (no retraining) with tiled vessel eval + frozen-backbone baseline."""
+"""Re-evaluate saved FL arms (no retraining) with tiled vessel eval + frozen-backbone baseline.
+--no_recal: skip BN recalibration (use the BN running stats stored in the model)."""
 import argparse
 import json
 import os
@@ -17,6 +18,8 @@ from scripts.train_merit_pretrain import (DATASET_BUILDERS, build_dataset,
                                           ensure_maxvit_weights, load_yaml)
 from training.merit_pretrain import CROP_DATASETS, build_merit
 
+MODES = ("fedbn", "fedavg", "local", "scaffold")
+
 
 def main():
     ap = argparse.ArgumentParser()
@@ -26,6 +29,7 @@ def main():
     ap.add_argument("--alpha", type=float, default=0.5)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--no_baseline", action="store_true")
+    ap.add_argument("--no_recal", action="store_true")
     ap.add_argument("--init_ckpt", default=None)
     ap.add_argument("--lora_config", default="configs/model/lora_wide.yaml")
     ap.add_argument("--backbone_config", default="configs/model/hidiff_backbone.yaml")
@@ -42,17 +46,24 @@ def main():
     names = list(DATASET_BUILDERS)
     val_cache = {}
 
+    def _val(n):
+        if n not in val_cache:
+            val_cache[n] = build_dataset(n, f"{a.dataset_config_dir}/{n}.yaml", split="val")
+        return val_cache[n]
+
     if not a.no_baseline:
         model.eval()
         base = {}
         for n in names:
-            m = recalibrate_bn(model, n, a.dataset_config_dir, dev, size, n in CROP_DATASETS)
-            val_cache[n] = build_dataset(n, f"{a.dataset_config_dir}/{n}.yaml", split="val")
-            base[n] = (eval_dataset(m, n, val_cache[n], dev, size), 0.0)
-            del m
-            torch.cuda.empty_cache()
+            if a.no_recal:
+                base[n] = (eval_dataset(model, n, _val(n), dev, size), 0.0)
+            else:
+                m = recalibrate_bn(model, n, a.dataset_config_dir, dev, size, n in CROP_DATASETS)
+                base[n] = (eval_dataset(m, n, _val(n), dev, size), 0.0)
+                del m
+                torch.cuda.empty_cache()
         base["mean"] = sum(v[0] for v in base.values()) / len(names)
-        _print_table(base, names, "frozen")
+        _print_table(base, names, "frozen_norecal" if a.no_recal else "frozen")
 
     lc = load_yaml(a.lora_config)["lora"]
     inject_lora(model, lc["target_regex"], r=lc["r"], alpha=lc["alpha"], dropout=lc["dropout"],
@@ -62,7 +73,8 @@ def main():
     clients = [Client(cid, part[cid], a.dataset_config_dir, num_workers=0) for cid in part]
 
     for tag in a.tags:
-        mode = tag.split("_")[0]
+        mode = next((m for m in MODES if m in tag.split("_")), None)
+        assert mode, f"cannot infer FL mode from tag {tag}"
         path = f"{a.root}/{tag}/state.pth"
         if not os.path.exists(path):
             print(f"MISSING {path} (session wiped?); skipping")
@@ -71,10 +83,11 @@ def main():
         for c in clients:
             c.private, c.step = st["private"][c.cid], st["steps"][c.cid]
         res = eval_clients(model, clients, st["global"], mode, dev, a.dataset_config_dir,
-                           names, val_cache)
+                           names, val_cache, recal=not a.no_recal)
         summ = summarize(res, names)
-        _print_table(summ, names, mode)
-        with open(f"{a.root}/{tag}/eval_tiled.json", "w") as f:
+        _print_table(summ, names, tag[:12])
+        out = "eval_norecal.json" if a.no_recal else "eval_tiled.json"
+        with open(f"{a.root}/{tag}/{out}", "w") as f:
             json.dump({"eval": summ, "per_client": res}, f, indent=1)
 
 
