@@ -1,17 +1,26 @@
-# CRS (Cross-client Reliability/Sample?) gating config — PLACEHOLDER, filled Phase 6.
-# Locked decision: three-signal gate —
-#   1. KID (Kernel Inception Distance) in a medical-pretrained feature space
-#   2. PyRadiomics radiomic feature distance
-#   3. scikit-image morphological plausibility checks
+# CRS = Clinical Realism Score. Gate for synthetic (image, mask) pairs, computed locally per client
+# against that client's own REAL data. Phase 6 scope: the gate is calibrated and validated on
+# controlled failures (no image generator exists in this repo; LDM augmentation is not run).
 crs_gating:
-  status: TODO_PHASE_6
+  status: phase6_gate_validation
+  split: {ref_fraction: 0.7, by: case, seed: 0}      # reference (fits scorers) vs calibration (null)
   kid:
-    feature_extractor: null   # medical-pretrained encoder, not ImageNet-Inception
-    threshold: null
+    feature_extractor: merit_stage2_encoder          # frozen stage-2 MERIT encoder (medical-pretrained, model-aware)
+    kernel: poly_deg3
+    standardize_with_reference: true
+    per_sample_score: mmd2_to_reference              # plus set-level unbiased KID (subsets of 100 x 50)
   radiomics_distance:
-    feature_classes: null     # pyradiomics feature classes to use
-    threshold: null
+    backend: auto                                    # pyradiomics (force2D, binWidth 16) else skimage subset; report backend
+    feature_classes: [firstorder, glcm, shape2D]
+    roi: union_of_foreground_mask                    # whole image if mask empty
+    distance: ledoit_wolf_mahalanobis_per_dim
   morphological_checks:
-    checks: null               # e.g. connectivity, area bounds, hole ratio
-    threshold: null
-  gate_logic: all_must_pass    # proposal — confirm AND vs weighted-vote in Phase 6
+    rules: data_driven_per_class                     # [area_frac, n_comp, largest_frac, hole_ratio, solidity]
+    interval_quantiles: [0.01, 0.99]
+    absence_min_presence: 0.98
+    excess_cap: 10.0
+    min_scale: 0.25
+  gate_logic: max_z_and                              # single threshold, tau = (1-alpha) quantile of real calibration
+  alpha: 0.05
+  ablations: [single_signal, pairs, weighted_sum_0.4_0.3_0.3]
+  datasets: [kvasir_seg, cvc_clinicdb, synapse]      # DRIVE/CHASE_DB1 excluded: 16/22 train images too few for ref/calib split
