@@ -1,7 +1,7 @@
 """fedhidiff/crs/gate.py - calibrated CRS gate.
 Signals (higher = less realistic): kid, rad, morph. Each is robust-z-scored against a held-out
 REAL calibration set (median/MAD, with a per-signal scale floor). Joint gate = max-z (AND logic
-with one threshold) with tau set so that (1-alpha) of real calibration samples pass.
+with one threshold) with tau set so that (1-alpha) of real calibration samples pass. z is capped at zcap.
 Ablation: weighted sum (proposal weights 0.4/0.3/0.3), single signals, pairs."""
 import numpy as np
 
@@ -9,8 +9,8 @@ SIGNALS = ("kid", "rad", "morph")
 
 
 class CRSGate:
-    def __init__(self, alpha=0.05, weights=(0.4, 0.3, 0.3), min_scale=None):
-        self.alpha, self.weights = alpha, dict(zip(SIGNALS, weights))
+    def __init__(self, alpha=0.05, weights=(0.4, 0.3, 0.3), min_scale=None, zcap=10.0):
+        self.alpha, self.weights, self.zcap = alpha, dict(zip(SIGNALS, weights)), zcap
         self.min_scale = {"morph": 0.25, **(min_scale or {})}
         self._tau = {}
 
@@ -24,7 +24,8 @@ class CRSGate:
         return self
 
     def z(self, scores):
-        return {k: (np.asarray(scores[k], np.float64) - self.center[k]) / self.scale[k] for k in SIGNALS}
+        return {k: np.minimum((np.asarray(scores[k], np.float64) - self.center[k]) / self.scale[k], self.zcap)
+                for k in SIGNALS}   # upper cap: severe failures tie instead of one signal dominating the max
 
     def combined(self, scores, signals=SIGNALS, mode="max"):
         z = self.z(scores)

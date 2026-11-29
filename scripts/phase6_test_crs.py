@@ -7,8 +7,8 @@ from scipy.ndimage import gaussian_filter
 from sklearn.metrics import roc_auc_score
 
 sys.path.insert(0, os.getcwd())
-from fedhidiff.crs import SIGNALS, CRSGate, KIDScorer, MorphScorer, RadiomicsExtractor, RadiomicsScorer, kid
 from fedhidiff.crs.kid import poly_kernel
+from fedhidiff.crs.pipeline import (CONDITIONS, agreement_dice, case_split, corrupt_image, corrupt_mask, parse)
 
 OK = True
 
@@ -93,11 +93,35 @@ def test_gate():
     check("weighted-sum mode calibrated too", abs(g.accept(test, mode="wsum").mean() - 0.95) < 0.01,
           f"{g.accept(test, mode='wsum').mean():.3f}")
 
+def test_pipeline():
+    rng = np.random.default_rng(4)
+    img, m = _img(rng)
+    img3 = np.stack([img] * 3)
+    n2, b2, g2 = (corrupt_image(k, 2, img3, rng) for k in ("noise", "blur", "gamma"))
+    check("image failures: noise in [0,1] and larger change; blur smoother; gamma brighter",
+          0 <= n2.min() and n2.max() <= 1 and np.abs(n2 - img3).mean() > 0.05 and np.abs(np.diff(b2, axis=2)).mean() < np.abs(np.diff(img3, axis=2)).mean()
+          and g2.mean() > img3.mean(), f"d_noise {np.abs(n2 - img3).mean():.3f}")
+    cen = lambda x: np.array(np.nonzero(x)).mean(1)
+    sh = corrupt_mask("mask_shift", 2, m, rng, [1])
+    other = np.zeros_like(m); other[5:15, 5:15] = 1
+    dmg = corrupt_mask("mask_damage", 2, m, rng, [1])
+    check("mask failures: shift moves ~25% of size; damage changes mask; shuffle returns the other mask",
+          abs(np.linalg.norm(cen(sh) - cen(m)) - 0.25 * 96) < 8 and (dmg != m).sum() > 50
+          and (corrupt_mask("pair_shuffle", 1, m, rng, [1], other_mask=other) == other).all(), "")
+    a = np.zeros((20, 20), int); a[:10] = 1; b = np.zeros((20, 20), int); b[10:] = 1
+    check("agreement dice: identical 1, disjoint 0, both empty 1",
+          agreement_dice(a, a, [1]) == 1 and agreement_dice(a, b, [1]) == 0 and agreement_dice(a * 0, a * 0, [1]) == 1)
+    keys = [f"c{i // 5}" for i in range(100)]
+    r1, r2 = case_split(keys, .7, 0), case_split(keys, .7, 0)
+    ref_k = {k for k, r in zip(keys, r1) if r}; cal_k = {k for k, r in zip(keys, r1) if not r}
+    check("case_split: by case (no overlap), ~70/30, deterministic", not ref_k & cal_k and (r1 == r2).all()
+          and abs(r1.mean() - .7) < .06 and len(CONDITIONS) == 11 and parse("noise_s2") == ("noise", 2), f"{r1.mean():.2f}")
 
 if __name__ == "__main__":
     test_kid()
     test_radiomics()
     test_morph()
     test_gate()
+    test_pipeline()
     print("ALL PASS" if OK else "SOME FAILED")
     sys.exit(0 if OK else 1)
