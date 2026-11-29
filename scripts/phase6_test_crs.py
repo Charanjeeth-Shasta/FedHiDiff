@@ -7,7 +7,8 @@ from scipy.ndimage import gaussian_filter
 from sklearn.metrics import roc_auc_score
 
 sys.path.insert(0, os.getcwd())
-from fedhidiff.crs.kid import poly_kernel
+from fedhidiff.crs import SIGNALS, CRSGate, KIDScorer, MorphScorer, RadiomicsExtractor, RadiomicsScorer
+from fedhidiff.crs.kid import kid, poly_kernel
 from fedhidiff.crs.pipeline import (CONDITIONS, agreement_dice, case_split, corrupt_image, corrupt_mask, parse)
 
 OK = True
