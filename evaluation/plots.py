@@ -146,9 +146,10 @@ def write_table(final, path):
 def make_all(out_dir, final, samples=None):
     fig_dir = os.path.join(out_dir, "figures")
     os.makedirs(fig_dir, exist_ok=True)
-    recs = read_log(os.path.join(out_dir, "log.jsonl"))
-    loss_curves(recs, fig_dir)
-    val_curves(recs, fig_dir)
+    if os.path.exists(os.path.join(out_dir, "log.jsonl")):      # eval-only runs (frozen baseline) have no log
+        recs = read_log(os.path.join(out_dir, "log.jsonl"))
+        loss_curves(recs, fig_dir)
+        val_curves(recs, fig_dir)
     final_bars(final, fig_dir)
     synapse_organs(final, fig_dir)
     fg_share(final, fig_dir)

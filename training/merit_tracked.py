@@ -34,7 +34,8 @@ class EMA:
         self.n += 1
         d = min(self.decay, (1 + self.n) / (10 + self.n))
         for e, p in zip(self.m.parameters(), model.parameters()):
-            e.mul_(d).add_(p.detach(), alpha=1 - d)
+            if p.requires_grad:
+                e.mul_(d).add_(p.detach(), alpha=1 - d)
         for e, b in zip(self.m.buffers(), model.buffers()):
             e.copy_(b)
 
@@ -42,12 +43,17 @@ class EMA:
 def train_tracked(model, loader, device, evaluator, out_dir, best_name="merit_final.pth", lr=1e-4,
                   weight_decay=1e-4, max_steps=15000, warmup=250, accum=4, clip=1.0, eval_every=500,
                   log_every=50, ema_decay=0.999, margin=0.02, patience=2, max_rollbacks=3,
-                  latest_every=2000, resume=False):
+                  latest_every=2000, resume=False, params=None, save_state=None, load_state=None):
+    """params: tensors to optimise (default all). save_state/load_state: what a 'checkpoint' is (default the full
+    state_dict; for LoRA runs pass adapter-only functions so best/rollback files are ~10 MB)."""
+    params = params or list(model.parameters())
+    save_state = save_state or (lambda m: m.state_dict())
+    load_state = load_state or (lambda m, sd: m.load_state_dict(sd))
     os.makedirs(out_dir, exist_ok=True)
     best_path, log_path, latest = (os.path.join(out_dir, n) for n in (best_name, "log.jsonl", "latest.pth"))
     require_free_gb(out_dir, 8.0)
     st = {"step": 0, "best": {"score": -1.0, "step": 0}, "lr_mult": 1.0, "rollbacks": 0, "bad": 0, "loss_ema": {}}
-    opt = AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
+    opt = AdamW(params, lr=lr, weight_decay=weight_decay)
 
     def lr_fn(s):
         w = (s + 1) / warmup if s < warmup else 0.01 + 0.99 * 0.5 * (1 + math.cos(math.pi * (s - warmup) / max(1, max_steps - warmup)))
@@ -93,7 +99,7 @@ def train_tracked(model, loader, device, evaluator, out_dir, best_name="merit_fi
         if micro < accum:
             continue
         micro = 0
-        torch.nn.utils.clip_grad_norm_(model.parameters(), clip)
+        torch.nn.utils.clip_grad_norm_(params, clip)
         opt.step(); sched.step(); opt.zero_grad(); ema.update(model)
         st["step"] += 1
         step = st["step"]
@@ -111,7 +117,7 @@ def train_tracked(model, loader, device, evaluator, out_dir, best_name="merit_fi
             event, improved = None, score > st["best"]["score"] + 1e-4
             if improved:
                 st["best"] = {"score": score, "step": step}
-                safe_save(ema.m.state_dict(), best_path, need_gb=1.0)
+                safe_save(save_state(ema.m), best_path, need_gb=1.0)
                 st["bad"], event = 0, "best"
             elif score < st["best"]["score"] - margin:
                 st["bad"] += 1
@@ -119,7 +125,7 @@ def train_tracked(model, loader, device, evaluator, out_dir, best_name="merit_fi
                 st["bad"] = 0
             if st["bad"] >= patience and st["rollbacks"] < max_rollbacks:
                 sd = torch.load(best_path, map_location=device)
-                model.load_state_dict(sd); ema.m.load_state_dict(sd)
+                load_state(model, sd); load_state(ema.m, sd)
                 opt.state.clear()
                 st["lr_mult"] *= 0.5; st["rollbacks"] += 1; st["bad"] = 0; event = "rollback"
                 print(f"ROLLBACK -> best step {st['best']['step']} (score {st['best']['score']:.4f}), "
@@ -128,7 +134,7 @@ def train_tracked(model, loader, device, evaluator, out_dir, best_name="merit_fi
                  "metrics": compact(res)})
             model.train()
 
-        if step % latest_every == 0:
+        if latest_every and step % latest_every == 0:
             safe_save({"model": model.state_dict(), "ema": ema.m.state_dict(), "ema_n": ema.n,
                        "opt": opt.state_dict(), "sched": sched.state_dict(), "st": st}, latest, need_gb=5.0)
 
@@ -137,7 +143,7 @@ def train_tracked(model, loader, device, evaluator, out_dir, best_name="merit_fi
     event = None
     if score > st["best"]["score"] + 1e-4:
         st["best"] = {"score": score, "step": st["step"]}
-        safe_save(model.state_dict(), best_path, need_gb=1.0)
+        safe_save(save_state(model), best_path, need_gb=1.0)
         event = "best_raw"
     log({"type": "eval", "step": st["step"], "score": score, "event": event or "raw_final",
          "best": st["best"]["score"], "metrics": compact(res)})
