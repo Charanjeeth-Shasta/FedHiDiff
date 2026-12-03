@@ -1,0 +1,9 @@
+# Low-dimensional adapter for the DP study: rank 1, attention/MLP linears + output heads (same scaling alpha/r = 2).
+# DP noise norm grows with sqrt(#trainable params), so fewer parameters = better signal-to-noise per step.
+lora:
+  r: 1
+  alpha: 2
+  dropout: 0.0
+  include_conv: true
+  train_bn: true
+  target_regex: '(attn_block|attn_grid)\.(attn\.(qkv|proj)|mlp\.(fc1|fc2))$|^out_head[1-4]$'

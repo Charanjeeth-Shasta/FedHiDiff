@@ -100,9 +100,10 @@ def evaluate(model, name, ds, device, size, tiled, bs=4, want_hd95=False, n_samp
 class Evaluator:
     """Builds the val sets once; run(model) -> {dataset: metrics, '_score': mean Dice over datasets}."""
 
-    def __init__(self, cfg_dir, device, size, names, monitor=True, bn_batches=12, want_hd95=False, n_samples=0):
+    def __init__(self, cfg_dir, device, size, names, monitor=True, bn_batches=12, want_hd95=False, n_samples=0,
+                 recal=True):
+        self.bn_batches, self.want_hd95, self.n_samples, self.recal = bn_batches, want_hd95, n_samples, recal
         self.cfg_dir, self.device, self.size, self.names = cfg_dir, device, size, list(names)
-        self.bn_batches, self.want_hd95, self.n_samples = bn_batches, want_hd95, n_samples
         self.sets = {}
         for n in self.names:
             ds = build_dataset(n, f"{cfg_dir}/{n}.yaml", split="val")
@@ -112,7 +113,8 @@ class Evaluator:
         out = {}
         for n, ds in self.sets.items():
             tiled = n in CROP_DATASETS
-            m = recalibrate_bn(model, n, self.cfg_dir, self.device, self.size, tiled, n_batches=self.bn_batches)
+            m = (recalibrate_bn(model, n, self.cfg_dir, self.device, self.size, tiled, n_batches=self.bn_batches)
+                 if self.recal else model.eval())      # recal=False: the model's own (stage-2) BN statistics
             out[n] = evaluate(m, n, ds, self.device, self.size, tiled, want_hd95=self.want_hd95,
                               n_samples=self.n_samples)
             del m

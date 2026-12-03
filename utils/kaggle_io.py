@@ -7,8 +7,11 @@ _SKIP = ("scikit-image", "torch", "torchvision", "torchaudio", "numpy", "scipy",
          "tokenizers", "simpleitk")
 
 
-def install_requirements(path="requirements.txt"):
+def install_requirements(path="requirements.txt", dp=False):
     """One-by-one --no-deps wheel installs (the single `pip install -r` fails on Kaggle py3.13)."""
+    subprocess.run("pip install nibabel tifffile --quiet", shell=True, capture_output=True)
+    if dp:   # privacy accountant only (training clip/noise is our own code)
+        subprocess.run("pip install opacus==1.5.2 opt-einsum==3.3.0 --no-deps --only-binary=:all: --quiet", shell=True)
     reqs = [l.split("#")[0].strip() for l in open(path)
             if l.strip() and not l.startswith("#") and not l.lower().startswith(_SKIP)]
     for r in reqs:

@@ -16,6 +16,8 @@ def epsilon(noise_multiplier, sample_rate, steps, delta, alphas=ALPHAS):
 def calibrate_sigma(target_eps, delta, sample_rate, steps, tol=1e-3):
     """Smallest sigma (within tol) whose eps <= target_eps. Returns sigma on the safe (private) side."""
     lo, hi = 0.2, 1.0
+    while epsilon(lo, sample_rate, steps, delta)[0] <= target_eps and lo > 1e-3:   # loose target: sigma < 0.2 suffices
+        hi, lo = lo, lo / 2
     while epsilon(hi, sample_rate, steps, delta)[0] > target_eps:
         lo, hi = hi, hi * 2
         if hi > 1e3:
