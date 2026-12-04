@@ -9,8 +9,8 @@ from sklearn.metrics import roc_auc_score
 sys.path.insert(0, os.getcwd())
 from fedhidiff.crs import SIGNALS, CRSGate, KIDScorer, MorphScorer, RadiomicsExtractor, RadiomicsScorer
 from fedhidiff.crs.kid import kid, poly_kernel
-from fedhidiff.crs.pipeline import (CONDITIONS, agreement_dice, case_split, corrupt_image, corrupt_mask, parse)
-
+from fedhidiff.crs.pipeline import (CONDITIONS, agreement_dice, case_folds, case_split, corrupt_image, corrupt_mask,
+                                    parse)
 OK = True
 
 
@@ -117,6 +117,11 @@ def test_pipeline():
     ref_k = {k for k, r in zip(keys, r1) if r}; cal_k = {k for k, r in zip(keys, r1) if not r}
     check("case_split: by case (no overlap), ~70/30, deterministic", not ref_k & cal_k and (r1 == r2).all()
           and abs(r1.mean() - .7) < .06 and len(CONDITIONS) == 11 and parse("noise_s2") == ("noise", 2), f"{r1.mean():.2f}")
+    fo = case_folds(keys, 5, 0)
+    per_fold = [{k for k, f in zip(keys, fo) if f == i} for i in range(5)]
+    check("case_folds: every case in exactly one fold, balanced, deterministic",
+          sum(len(x) for x in per_fold) == 20 and not any(per_fold[i] & per_fold[j] for i in range(5) for j in range(i))
+          and (fo == case_folds(keys, 5, 0)).all() and set(len(x) for x in per_fold) == {4}, str([len(x) for x in per_fold]))
 
 if __name__ == "__main__":
     test_kid()

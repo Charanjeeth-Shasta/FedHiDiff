@@ -22,6 +22,12 @@ def install_requirements(path="requirements.txt", dp=False):
             print("TIMEOUT", r)
     subprocess.run("pip install nibabel tifffile --quiet", shell=True, capture_output=True)
 
+def install_pyradiomics():
+    """PyPI pyradiomics 3.1.0 is broken; GitHub master builds on Kaggle py3.12/3.13. Falls back to skimage features."""
+    for cmd in ["pip install -q --no-deps PyWavelets pykwalify docopt ruamel.yaml six SimpleITK",
+                "pip install -q --no-deps git+https://github.com/AIM-Harvard/pyradiomics.git"]:
+        r = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+        print(("ok: " if r.returncode == 0 else "FAILED (skimage fallback): ") + cmd[:60], (r.stderr[-300:] if r.returncode else ""))
 
 def run_jobs(jobs, n_gpu):
     """jobs: [(label, cmd)]; job i runs on GPU i % n_gpu, all concurrently, live interleaved logs."""

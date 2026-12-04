@@ -73,3 +73,12 @@ def case_split(keys, ref_fraction=0.7, seed=0):
     np.random.default_rng(seed).shuffle(u)
     ref = set(u[:min(max(1, int(round(ref_fraction * len(u)))), len(u) - 1)])
     return np.array([k in ref for k in keys])
+
+def case_folds(keys, k=5, seed=0):
+    """Fold id (0..k-1) per sample, assigned by CASE key (a case is never split across folds)."""
+    u = sorted(set(keys))
+    if len(u) < k:
+        raise ValueError(f"need >= {k} cases for {k}-fold cross-fitting, got {len(u)}")
+    np.random.default_rng(seed).shuffle(u)
+    fold_of = {c: i % k for i, c in enumerate(u)}
+    return np.array([fold_of[c] for c in keys])

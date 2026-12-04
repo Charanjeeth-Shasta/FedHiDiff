@@ -33,6 +33,11 @@ def main():
     ap.add_argument("--out_dir", default="/kaggle/working/outputs/fl")
     ap.add_argument("--tag", default=None)
     ap.add_argument("--no_resume", action="store_true")
+    ap.add_argument("--monitor_every", type=int, default=0, help="rounds between cheap val scores for best-round tracking; 0 = off")
+    ap.add_argument("--margin", type=float, default=0.02)
+    ap.add_argument("--patience", type=int, default=2)
+    ap.add_argument("--max_rollbacks", type=int, default=2)
+    ap.add_argument("--final_full", action="store_true", help="full-val metric-rich eval of the final model -> final_metrics.json")
     ap.add_argument("--dp_eps", default=None, help="float, or 'inf' = clip without noise; omit = non-DP")
     ap.add_argument("--dp_clip", type=float, default=1.0)
     ap.add_argument("--dp_batch", type=int, default=8)
@@ -87,7 +92,9 @@ def main():
     g0 = adapter_state(model, include_bn=True)
     run_federated(model, clients, dev, a.mode, a.rounds, a.local_steps, out_dir, a.eval_every,
                   a.eval_datasets, a.dataset_config_dir, g0, resume=not a.no_resume,
-                  eval_recal=not a.no_recal)
+                  eval_recal=not a.no_recal, monitor_every=a.monitor_every, margin=a.margin,
+                  patience=a.patience, max_rollbacks=a.max_rollbacks, final_full=a.final_full)
+                
     print("done:", out_dir)
 
 
